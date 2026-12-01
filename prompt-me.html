@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="fr" data-teinte="violet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Me — Eetee, Étienne Boschet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..500,100,1;1,9..144,300..500,100,1&display=swap" rel="stylesheet">
+
+<meta name="description" content="Eetee (Étienne Boschet), artiste pluridisciplinaire : peinture, sculpture, poésie, film. Écologie de l'être.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&family=Noto+Sans+Egyptian+Hieroglyphs&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* Dégradé vert : du presque blanc au vert profond */
+    --t-1:#f5f8f1;
+    --t-2:#e3ecdc;
+    --t-3:#b9cfb0;
+    --t-4:#6f9479;
+    --t-5:#2f5440;
+    --t-6:#13281c;
+    --encre:#1b2c21;
+    --clair:#eef4ea;
+    --ocre:#d99a1e;
+    --serif:"Cormorant Garamond", Georgia, serif;
+    --sans:"Jost", system-ui, sans-serif;
+  }
+  /* Dégradé bleu : du presque blanc au bleu pétrole des creux sculptés */
+  html[data-teinte="bleu"]{
+    --t-1:#f3f7f9;
+    --t-2:#dfe9ef;
+    --t-3:#afc6d3;
+    --t-4:#5f8499;
+    --t-5:#24475d;
+    --t-6:#0e2131;
+    --encre:#142534;
+    --clair:#e9f1f5;
+  }
+  /* Violet pastel qui fonce : 28 Soul Lab */
+  html[data-teinte="violet"]{
+    --t-1:#f7f3fb; --t-2:#e9e0f3; --t-3:#cbb9e3; --t-4:#9278b9; --t-5:#5a417f; --t-6:#271838;
+    --encre:#2a1d3b; --clair:#f2ecf9;
+  }
+  /* Jaune doré qui fonce : Œuvres */
+  html[data-teinte="or"]{
+    --t-1:#fcf9ee; --t-2:#f6eac6; --t-3:#e7cc7f; --t-4:#c19b3d; --t-5:#7c5c18; --t-6:#33240a;
+    --encre:#3a2a0c; --clair:#fbf3de;
+  }
+  /* Dégradé continu : bleu (about) → or (œuvres) → violet (28 Soul Lab) */
+  html[data-teinte="continu"]{
+    --t-1:#f3f7f9; --t-2:#dfe9ef; --t-3:#c9b6e2; --t-4:#8a7a5a; --t-5:#5a417f; --t-6:#221533;
+    --encre:#1f2a35; --clair:#f2ecf9;
+  }
+  html[data-teinte="continu"] body{background:linear-gradient(180deg,
+    #f3f7f9 0, #f3f7f9 100svh, #d9e7ef 24%, #b7cfdd 40%, #f3e5b6 46%, #e2c472 54%, #c9a24a 59%,
+    #b9cfa9 63%, #86a985 72%, #6f9479 77%, #7e69ab 82%, #5a417f 90%, #221533 100%)}
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  /* Sélecteur de teinte (aperçu uniquement) */
+  .teintes{position:fixed;right:1rem;bottom:1rem;z-index:20;display:flex;gap:.4rem;padding:.35rem;
+    background:rgba(255,255,255,.85);backdrop-filter:blur(8px);border-radius:999px;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+  .teintes button{border:0;border-radius:999px;padding:.55rem 1rem;font:500 .78rem var(--sans);letter-spacing:.12em;
+    text-transform:uppercase;cursor:pointer;background:transparent;color:#333}
+  .teintes button.actif{color:#fff}
+  .teintes button[data-t="vert"].actif{background:#2f5440}
+  .teintes button[data-t="bleu"].actif{background:#24475d}
+  .teintes button[data-t="violet"].actif{background:#5a417f}
+  .teintes button[data-t="or"].actif{background:#7c5c18}
+  .teintes button[data-t="continu"].actif{background:linear-gradient(90deg,#5f8499,#c19b3d,#5a417f)}
+  .teintes button{padding:.55rem .7rem}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:var(--sans);font-weight:300;color:var(--encre);line-height:1.7;
+    background:linear-gradient(180deg,
+      var(--t-1) 0, var(--t-1) 100svh, var(--t-2) 28%, var(--t-3) 48%,
+      var(--t-4) 66%, var(--t-5) 84%, var(--t-6) 100%);
+    min-height:100vh;
+  }
+  img{max-width:100%;display:block}
+  a{color:inherit}
+
+  /* Menu : trois barres */
+  .burger{background:none;border:0;cursor:pointer;padding:.8rem;display:grid;gap:6px;color:inherit}
+  .burger .vagues{display:block}
+  /* Petit bouton menu qui reste en haut, centré, une fois l'ouverture passée */
+  .flottant{position:fixed;top:.6rem;left:50%;transform:translate(-50%,-150%);z-index:10;color:var(--encre);
+    background:color-mix(in srgb,var(--t-1) 88%,transparent);backdrop-filter:blur(8px);border-radius:999px;
+    transition:transform .35s}
+  .flottant.visible{transform:translate(-50%,0)}
+  /* Menu plein écran */
+  .menu{position:fixed;inset:0;z-index:30;background:var(--t-6);color:var(--clair);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:1.6rem;opacity:0;pointer-events:none;transition:opacity .35s}
+  .menu.ouvert{opacity:1;pointer-events:auto}
+  .menu a{font-family:var(--serif);font-size:clamp(1.8rem,7vw,2.6rem);text-decoration:none;letter-spacing:.03em}
+  .menu a:hover{color:var(--ocre)}
+  .menu .groupe{text-align:center}
+  .menu .sous{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:.3rem .9rem;max-width:22rem;margin:.6rem auto 0}
+  .menu .sous a{font-family:var(--sans);font-size:.95rem;letter-spacing:.06em;opacity:.85}
+  .menu .sous .rub-lien{flex-basis:100%;font-size:.7rem!important;letter-spacing:.3em!important;text-transform:uppercase;color:var(--ocre);opacity:1!important;margin-top:.5rem}
+  .menu .sous .ligne{flex-basis:100%}
+  .menu .sous .rub{flex-basis:100%;font-size:.7rem;letter-spacing:.3em;text-transform:uppercase;color:var(--ocre);margin-top:.5rem}
+  .fermer{position:absolute;top:1rem;left:50%;transform:translateX(-50%);background:none;border:0;color:inherit;
+    font-size:2.2rem;line-height:1;cursor:pointer;padding:.5rem}
+
+  /* Ouverture plein écran : logo, nom et menu centrés */
+  .ouverture{position:relative;height:100svh;min-height:560px;overflow:hidden;color:#fff}
+  .ouverture img,.ouverture video{width:100%;height:100%;object-fit:cover}
+  .ouverture::after{content:"";position:absolute;inset:0;
+    background:
+      radial-gradient(ellipse 90% 34% at 50% 44%,rgba(10,20,14,.72),rgba(10,20,14,.35) 60%,transparent 85%),
+      linear-gradient(180deg,transparent 0%,transparent 74%,
+        color-mix(in srgb,var(--t-1) 55%,transparent) 86%,var(--t-1) 100%)}
+  .ouverture .centre{position:absolute;inset:0 0 34% 0;z-index:2;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;gap:1rem}
+  .ouverture .logo{width:min(58vw,360px);height:auto;object-fit:contain;filter:drop-shadow(0 4px 18px rgba(0,0,0,.45))}
+  .nom{font-family:var(--serif);font-weight:400;font-size:clamp(1.9rem,7.5vw,3rem);line-height:1.1;letter-spacing:.12em;
+    text-shadow:0 2px 12px rgba(0,0,0,.5)}
+
+  /* Sections */
+  section{padding:6rem 1.5rem;max-width:1100px;margin:0 auto}
+  h2{font-family:var(--serif);font-weight:400;font-size:clamp(2rem,6vw,3.2rem);line-height:1.1;margin-bottom:1.5rem}
+  .surtitre{font-size:.75rem;letter-spacing:.24em;text-transform:uppercase;color:var(--t-5);margin-bottom:.8rem}
+  .intro{text-align:center}
+  .portrait{width:min(86vw,420px);aspect-ratio:3/4;margin:3rem auto 0;overflow:hidden;
+    border-radius:50% 50% 4px 4px / 37.5% 37.5% 4px 4px;box-shadow:0 18px 50px rgba(0,0,0,.18)}
+  .portrait img{width:100%;height:100%;object-fit:cover;object-position:55% 30%}
+  .titre-role{font-family:var(--sans);font-weight:400;font-size:clamp(.8rem,2.8vw,1rem);letter-spacing:.42em;text-transform:uppercase;
+    margin-top:-.4rem;text-shadow:0 2px 10px rgba(0,0,0,.55);padding-left:.42em}
+  .intro p{font-family:var(--serif);font-size:clamp(1.25rem,3.4vw,1.65rem);line-height:1.55;max-width:40rem;margin:0 auto 1rem}
+  /* Langue : on n'affiche que les textes de la langue choisie */
+  html[lang="fr"] [lang="en"], html[lang="en"] [lang="fr"]{display:none}
+  .langues{position:fixed;top:.9rem;right:1rem;z-index:15;display:flex;gap:.2rem;font:500 .75rem var(--sans);letter-spacing:.14em}
+  .langues button{background:rgba(255,255,255,.18);backdrop-filter:blur(6px);border:0;color:#fff;padding:.4rem .6rem;border-radius:999px;cursor:pointer}
+  .langues button.actif{background:rgba(255,255,255,.85);color:#1b2c21}
+  .intro em{color:var(--t-5)}
+
+  #oeuvres{text-align:center;padding-bottom:3rem}
+  #oeuvres .surtitre{color:#a06a00;font-weight:500}
+  /* Page À Propos */
+  .entete-page{text-align:center;padding:3.5rem 1.5rem 0;color:var(--encre)}
+  .logo-page{width:min(52vw,280px);margin:0 auto}
+  .nom-page{font-family:var(--serif);font-size:clamp(1.6rem,6vw,2.4rem);letter-spacing:.1em;margin-top:.4rem}
+  .entete-page .burger{margin:.6rem auto 0}
+  .apropos{text-align:center;max-width:40rem;padding-top:2.5rem}
+  .apropos .portrait{margin:1rem auto 3rem}
+  .apropos p{font-family:var(--serif);font-size:clamp(1.15rem,3.2vw,1.4rem);line-height:1.65;margin:0 auto 1.2rem}
+  .apropos p.exergue{font-size:clamp(1.6rem,5.5vw,2.2rem);font-style:italic;line-height:1.3;margin:1rem auto 1.6rem}
+  .apropos .sep{display:block;margin:2.2rem 0;color:var(--ocre);font-size:.9rem}
+  .apropos em{font-style:italic}
+  .lab-logo{display:block;width:min(70vw,340px);margin:1.5rem auto 0;transition:transform .4s ease}
+  .lab-logo:hover,.lab-logo:active{transform:scale(1.06) rotate(-1.5deg)}
+  .lab-logo img{filter:drop-shadow(0 6px 16px rgba(0,0,0,.18))}
+  .lab-lien{margin-top:1rem;font-size:.9rem}
+  html[data-teinte="violet"] body{background:linear-gradient(180deg,#f7f3fb 0,#ece3f5 30%,#d6c6ea 62%,#a38bcb 80%,#5a417f 91%,#271838 100%)}
+  .apropos p.titre-caps{font-family:var(--sans);font-size:.95rem;letter-spacing:.32em;text-transform:uppercase;color:#5a417f;margin:1rem auto 2rem}
+  .logo-lab{width:min(78vw,420px);margin:0 auto}
+  .apropos .exergue{text-transform:none}
+  .en-dev{font-family:var(--sans),"Noto Sans Egyptian Hieroglyphs"!important;font-size:.72rem!important;letter-spacing:.22em;text-transform:uppercase;margin-top:2rem!important;opacity:.75;font-family:var(--sans)!important}
+  .lab-lien{font-family:var(--serif);font-size:1.5rem;letter-spacing:.04em;text-transform:none;border-color:var(--encre);color:var(--encre)}
+  /* Objets & Films */
+  .pratiques{text-align:center;padding-top:3rem;padding-bottom:3rem}
+  .pratiques .surtitre{color:var(--encre);opacity:.7}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:1rem;max-width:640px;margin:0 auto}
+  .duo .carte{max-width:none}
+  .cadre.vide{display:grid;place-items:center;font-family:var(--serif);font-size:1.2rem;
+    background:rgba(255,255,255,.35);border:1px dashed currentColor;box-shadow:none;aspect-ratio:4/5;border-radius:20px}
+  /* Deux images qui se fondent lentement l'une dans l'autre */
+  .cadre.fondu{position:relative}
+  .cadre.fondu img{position:absolute;inset:0}
+  .cadre.fondu img:last-child{animation:fondu 12s ease-in-out infinite}
+  .duo .carte:last-child .cadre.fondu img:last-child{animation-delay:-6s}
+  @keyframes fondu{0%,40%{opacity:0}50%,90%{opacity:1}100%{opacity:0}}
+  @media (prefers-reduced-motion:reduce){.cadre.fondu img:last-child{animation:none;opacity:0}}
+  .film{display:block;max-width:760px;margin:0 auto;text-decoration:none}
+  .film .ecran{aspect-ratio:16/9;border-radius:20px;background:rgba(0,0,0,.28);display:grid;place-items:center;
+    box-shadow:0 10px 30px rgba(0,0,0,.15)}
+  .film .lecture{width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.85);color:#1b2c21;
+    display:grid;place-items:center;font-size:1.4rem;padding-left:4px}
+  .film h3{font-family:var(--serif);font-style:italic;font-weight:400;font-size:1.2rem;margin-top:.8rem}
+  /* Sélection d'œuvres : rangée qu'on fait glisser */
+  .defile{display:flex;gap:1.1rem;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 1.5rem 1rem;
+    margin:0 auto;max-width:1100px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .defile::-webkit-scrollbar{display:none}
+  .carte{flex:0 0 74%;max-width:300px;scroll-snap-align:center;text-decoration:none}
+  .carte .cadre{aspect-ratio:4/5;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.15);background:var(--t-2)}
+  .carte img{width:100%;height:100%;object-fit:cover;display:block}
+  .carte{text-align:center}
+  .carte h3{font-family:var(--serif);font-style:italic;font-weight:400;font-size:1.15rem;line-height:1.3;margin-top:.8rem;padding:0 .3rem}
+  .carte small{font-size:.78rem;opacity:.75;display:block;padding:0 .3rem;letter-spacing:.06em}
+  .carte .prix{font-size:.85rem;margin-top:.2rem;letter-spacing:.06em}
+  .carte.fin .cadre{display:grid;place-items:center;text-align:center;background:transparent;border:1px solid var(--t-4);
+    box-shadow:none;font-family:var(--serif);font-size:1.4rem;line-height:1.3}
+  @media (min-width:760px){.carte{flex-basis:30%}}
+  .oeuvre .cadre{aspect-ratio:4/5;background:rgba(255,255,255,.45);border:1px dashed var(--t-4);
+    display:grid;place-items:center;font-size:.8rem;color:var(--t-5);text-align:center;padding:1rem}
+  /* Formes de cadre */
+  .cadre.arrondi{border-radius:22px}
+  .cadre.arche{border-radius:50% 50% 4px 4px / 40% 40% 4px 4px}
+  .cadre.galet{border-radius:58% 42% 52% 48% / 46% 54% 46% 54%}
+  .cadre img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+  .oeuvre h3{font-family:var(--serif);font-weight:500;font-size:1.25rem;margin-top:.8rem}
+  .oeuvre small{font-size:.8rem;opacity:.8}
+
+  .bouton{display:inline-block;margin-top:2rem;padding:.85rem 1.6rem;border:1px solid currentColor;
+    text-decoration:none;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;transition:background .2s,color .2s}
+  .bouton:hover{background:var(--encre);color:var(--t-1)}
+
+  #oeuvres .bouton{background:color-mix(in srgb,var(--t-1) 75%,transparent);border-color:var(--encre)}
+  .clair{color:var(--clair)}
+  .clair .surtitre{color:var(--ocre)}
+  .clair .bouton:hover{background:var(--clair);color:var(--t-6)}
+  .lab{text-align:center}
+  .lab p{max-width:38rem;margin:0 auto 1rem;line-height:1.75}
+
+  footer{padding:4rem 1.5rem 3rem;color:var(--clair);opacity:.85;text-align:center;font-size:.85rem}
+  footer .liens{display:flex;flex-wrap:wrap;justify-content:center;gap:.8rem 1.4rem;margin:2.5rem auto 1.5rem;max-width:30rem;letter-spacing:.14em;text-transform:uppercase;font-size:.75rem}
+  footer .contact{margin-top:0}
+  footer .soutien{margin-top:0}
+  footer .soutien .lbl{flex-basis:100%;color:var(--ocre)}
+  footer .mail{margin-top:.8rem;letter-spacing:.06em}
+  .titre-collab{font-family:var(--serif);font-weight:400;font-size:clamp(2.2rem,9vw,3.4rem);letter-spacing:.02em;margin:0}
+  .bouton-collab{display:inline-block;margin:1.4rem auto 0;padding:.8rem 1.6rem;border:1px solid currentColor;border-radius:999px;text-decoration:none;letter-spacing:.2em;text-transform:uppercase;font-size:.78rem}
+  body{background:linear-gradient(180deg,var(--t-1) 0,var(--t-2) 30%,var(--t-3) 55%,var(--t-4) 75%,var(--t-5) 90%,var(--t-6) 100%)}
+  /* Cartouches : boutons aux bords arrondis */
+  .bouton,.bouton-collab{border-radius:999px!important}
+  .film .lecture{flex-direction:row!important;gap:.7rem!important;padding:.45rem 1.3rem .45rem .45rem;border:1px solid currentColor;border-radius:999px}
+  .film .lecture .rond{width:36px!important;height:36px!important;font-size:.85rem}
+  .decouvrir-film{border:1px solid currentColor!important;border-radius:999px;padding:.6rem 1.3rem!important;text-decoration:none}
+
+  .bandeau-tirages p{margin:.15rem 0}
+  .bandeau-tirages .titre-tirages{font-family:var(--serif);font-size:1.3rem;letter-spacing:.04em;margin-bottom:.4rem}
+  .bandeau-tirages{max-width:900px;margin:0 auto;padding:1.1rem 1.5rem;text-align:center;border-top:1px solid var(--t-4);border-bottom:1px solid var(--t-4);font-size:.9rem;letter-spacing:.04em}
+  .apropos p.exergue.dore{color:#c99a2e}
+  .cobalt{color:#1f4fb4!important;-webkit-text-stroke:.6px #fff;paint-order:stroke fill;text-shadow:0 0 1px #fff,0 0 2px #fff}
+  .apropos p.exergue.petite{font-size:clamp(1.3rem,4.5vw,1.7rem)}
+
+  .titre-collab,.titre-caps{font-family:"Fraunces",var(--serif)!important;font-variation-settings:"SOFT" 100,"WONK" 1;font-weight:350!important}
+  .grille{max-width:340px;margin:1.2rem auto 0;font-size:1.1rem}
+  .grille .l{display:flex;justify-content:space-between;padding:.5rem .8rem;border-bottom:1px solid rgba(0,0,0,.08)}
+  .grille .tete{font-family:var(--sans);font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;opacity:.7;border-bottom:1px solid var(--t-4)}
+  .entete-page .burger .vagues,.entete-page .burger .vagues path{stroke:#7b2d3a!important;color:#7b2d3a!important}
+  .apropos .bouton-collab{color:#fff!important;border-color:#b9737f!important;border-width:1.5px!important}
+  /* ---- Prompt Me ---- */
+  .titre-pm{color:#3b2a57!important;letter-spacing:.04em!important;margin-top:2.2rem!important}
+  .pm-devise{font-family:var(--serif);font-style:italic;font-size:1.25rem;margin:.3rem 0 0;color:#7b2d3a}
+  .pm-intro{padding-bottom:0}
+  .pm{max-width:560px;margin:0 auto;padding:1rem 1.3rem 3rem}
+  .pm-progres{height:3px;background:rgba(59,42,87,.15);border-radius:3px;overflow:hidden;margin-bottom:1.6rem}
+  .pm-barre{height:100%;width:0;background:#7b2d3a;transition:width .4s ease}
+  .pm-etape{min-height:18rem;animation:pmIn .45s ease}
+  @keyframes pmIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .pm-num{font-family:var(--sans);font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;opacity:.6;text-align:center}
+  .pm-q{font-family:var(--serif);font-size:1.45rem;line-height:1.3;text-align:center;margin:.4rem 0 .4rem}
+  .pm-aide{text-align:center;font-size:.9rem;opacity:.75;margin:0 0 1.2rem}
+  .pm-choix{display:flex;flex-direction:column;gap:.6rem}
+  .pm-choix button{font:inherit;text-align:left;padding:.85rem 1.1rem;border:1px solid rgba(59,42,87,.35);border-radius:14px;background:rgba(255,255,255,.45);color:inherit;cursor:pointer;transition:all .2s}
+  .pm-choix button small{display:block;font-size:.8rem;opacity:.7;margin-top:.15rem}
+  .pm-choix button.actif{background:#3b2a57;color:#fff;border-color:#3b2a57}
+  .pm-choix.ligne{flex-direction:row;flex-wrap:wrap;justify-content:center}
+  .pm-choix.ligne button{text-align:center;flex:1 1 40%}
+  .pm-images{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+  .pm-images button{position:relative;padding:0;border:0;border-radius:12px;overflow:hidden;aspect-ratio:1;cursor:pointer;background:#ddd}
+  .pm-images img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s,filter .3s}
+  .pm-images span.lbl{position:absolute;left:0;right:0;bottom:0;padding:1.2rem .3rem .35rem;font-size:.72rem;letter-spacing:.06em;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.6))}
+  .pm-images button.actif{outline:3px solid #c99a2e;outline-offset:-3px}
+  .pm-images button.actif img{transform:scale(1.05)}
+  .pm-images button.actif::after{content:"✦";position:absolute;top:.35rem;right:.45rem;color:#f2cf6b;font-size:1.1rem;text-shadow:0 0 4px rgba(0,0,0,.6)}
+  .pm-curseur{margin:1.4rem 0}
+  .pm-curseur .bornes{display:flex;justify-content:space-between;font-size:.85rem;opacity:.8;margin-top:.3rem}
+  .pm-curseur input{width:100%;accent-color:#7b2d3a}
+  .pm textarea,.pm input[type=text],.pm input[type=number]{width:100%;font:inherit;padding:.8rem 1rem;border:1px solid rgba(59,42,87,.35);border-radius:14px;background:rgba(255,255,255,.6);color:inherit;box-sizing:border-box}
+  .pm textarea{min-height:9rem;resize:vertical;line-height:1.5}
+  .pm label.mini{display:block;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;opacity:.7;margin:1rem 0 .35rem}
+  .pm-mesure{display:flex;gap:.6rem;align-items:center;margin-top:.8rem}
+  .pm-mesure input{text-align:center}
+  .pm-nav{display:flex;justify-content:space-between;gap:1rem;margin-top:1.6rem}
+  .pm-btn{font:inherit;font-size:.78rem;letter-spacing:.2em;text-transform:uppercase;padding:.8rem 1.5rem;border-radius:999px;border:1px solid #3b2a57;background:none;color:#3b2a57;cursor:pointer}
+  .pm-suite{background:#3b2a57;color:#fff;margin-left:auto}
+  .pm-btn[disabled]{opacity:.35;cursor:default}
+  .pm-btn.cache{visibility:hidden}
+  .pm-estim{margin-top:1.4rem;text-align:center;font-size:.9rem;min-height:1.4rem}
+  .pm-estim b{font-family:var(--serif);font-size:1.15rem;font-weight:500}
+  .pm-recap{list-style:none;padding:0;margin:0 0 1.2rem;font-size:.95rem}
+  .pm-recap li{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-bottom:1px solid rgba(59,42,87,.15)}
+  .pm-recap li span:first-child{opacity:.7;flex:none}
+  .pm-recap li span:last-child{text-align:right}
+  .pm-prix{text-align:center;margin:1.4rem 0 .4rem;font-family:var(--serif);font-size:2rem;color:#3b2a57}
+  .pm-note{text-align:center;font-size:.85rem;opacity:.8;line-height:1.55}
+  .pm-envoi{display:block;margin:1.6rem auto 0;text-align:center;background:#3b2a57;color:#fff!important;border-color:#3b2a57!important}
+</style>
+</head>
+<body>
+
+<!-- Menu plein écran -->
+<nav class="menu" id="menu" aria-hidden="true">
+  <button class="fermer" aria-label="Fermer le menu">×</button>
+  <a class="accueil" href="index.html"><span lang="fr">Accueil</span><span lang="en">Home</span></a>
+  <div class="groupe">
+    <a href="about.html"><span lang="fr">À Propos</span><span lang="en">About</span></a>
+    <div class="sous">
+      <a class="rub-lien" href="about.html"><span lang="fr">Biographie</span><span lang="en">Biography</span></a>
+      <a class="rub-lien" href="apparitions.html"><span lang="fr">Apparitions</span><span lang="en">Appearances</span></a>
+    </div>
+  </div>
+  <div class="groupe">
+    <a href="oeuvres.html"><span lang="fr">Démarche Artistique</span><span lang="en">Artistic Approach</span></a>
+    <div class="sous">
+      <a class="rub-lien" href="oeuvres.html"><span lang="fr">Philosophie</span><span lang="en">Philosophy</span></a>
+      <a class="rub-lien" href="technique.html">Technique</a>
+    </div>
+  </div>
+  <div class="groupe">
+    <a href="peintures.html">Corpus</a>
+    <div class="sous">
+      <a class="rub-lien" href="peintures.html"><span lang="fr">Œuvres</span><span lang="en">Artworks</span></a>
+      <a href="peintures.html#originaux"><span lang="fr">Originales</span><span lang="en">Originals</span></a><a href="peintures.html#hybrides"><span lang="fr">Hybrides</span><span lang="en">Hybrids</span></a><a href="tirages.html"><span lang="fr">Tirages</span><span lang="en">Prints</span></a><a href="prompt-me.html">Prompt Me</a>
+      <span class="rub"><span lang="fr">Objets</span><span lang="en">Objects</span></span>
+      <a href="sculptures.html">Sculptures</a><a href="#"><span lang="fr">Bijoux</span><span lang="en">Jewelry</span></a>
+      <span class="rub">Installations &amp; <span lang="fr">Fresques</span><span lang="en">Murals</span></span>
+      <a class="ligne" href="installations.html#installations">Installations</a>
+      <a class="ligne" href="installations.html#fresques"><span lang="fr">Fresques</span><span lang="en">Murals</span></a>
+      <a class="rub-lien" href="index.html#films">Films</a>
+      <a class="ligne" href="semina-mirabilia.html"><span lang="fr">Rhapsodies Visuelles</span><span lang="en">Visual Rhapsodies</span></a>
+      <a class="ligne" href="#">Animations</a>
+      <span class="rub"><span lang="fr">Écrits</span><span lang="en">Writings</span></span>
+      <a class="ligne" href="poemes.html"><span lang="fr">Poèmes</span><span lang="en">Poems</span></a>
+      <a class="ligne" href="livres.html"><span lang="fr">Livres</span><span lang="en">Books</span></a>
+    </div>
+  </div>
+  <div class="groupe">
+    <a href="soul-lab.html">28 Soul Lab</a>
+    <div class="sous" data-sans-tout>
+      <a class="rub-lien" href="soul-lab.html">Vision</a>
+      <span class="rub">Horizons</span>
+      <a class="ligne" href="sanctuaire-sylvestre.html"><span lang="fr">Le Sanctuaire Sylvestre</span><span lang="en">The Sylvan Sanctuary</span></a>
+      <a class="ligne" href="online-space.html">Palatium Animae</a>
+      <a class="rub-lien" href="ateliers.html"><span lang="fr">Expériences</span><span lang="en">Experiences</span></a>
+      <a class="ligne" href="ateliers.html"><span lang="fr">L’Art est Soin</span><span lang="en">Art is Care</span></a>
+      <a class="ligne" href="solunarte.html">Solunarte</a>
+      <a class="ligne" href="synesthetic-tasting.html">Synesthetic Tasting</a>
+    </div>
+  </div>
+  <div class="groupe">
+    <a href="collaborations.html" class="lien-direct">Collaborations</a>
+  </div>
+</nav>
+
+<div class="langues"><button data-l="fr" class="actif">FR</button><button data-l="en">EN</button></div>
+
+<button class="burger flottant" id="flottant" aria-label="Menu"><svg class="vagues" viewBox="0 0 32 22" width="32" height="22" aria-hidden="true"><path d="M2 4 q3.5 -3 7 0 t7 0 t7 0 t7 0 M2 11 q3.5 -3 7 0 t7 0 t7 0 t7 0 M2 18 q3.5 -3 7 0 t7 0 t7 0 t7 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+
+<header class="entete-page">
+  <h1 class="titre-collab titre-pm">Prompt Me</h1>
+  <p class="pm-devise">Prompt a human.</p>
+  <button class="burger" aria-label="Menu"><svg class="vagues" viewBox="0 0 32 22" width="32" height="22" aria-hidden="true"><path d="M2 4 q3.5 -3 7 0 t7 0 t7 0 t7 0 M2 11 q3.5 -3 7 0 t7 0 t7 0 t7 0 M2 18 q3.5 -3 7 0 t7 0 t7 0 t7 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+</header>
+
+<section class="apropos pm-intro">
+  <p><span lang="fr">Une idée, un rêve, une histoire qui attend de naître ? Confiez-la à une main humaine.</span><span lang="en">An idea, a dream, a story waiting to be born? Entrust it to a human hand.</span></p>
+  <p><span lang="fr">Quelques questions suffisent pour esquisser votre œuvre et en estimer le prix. Je vous réponds ensuite personnellement pour affiner le projet, autour d’une première esquisse.</span><span lang="en">A few questions are enough to sketch your artwork and estimate its price. I then reply to you personally to refine the project, around a first sketch.</span></p>
+</section>
+
+<section class="pm" id="pm">
+  <div class="pm-progres"><div class="pm-barre" id="pm-barre"></div></div>
+  <div class="pm-etape" id="pm-etape"></div>
+  <div class="pm-nav">
+    <button class="pm-btn pm-retour" id="pm-retour"><span lang="fr">Retour</span><span lang="en">Back</span></button>
+    <button class="pm-btn pm-suite" id="pm-suite"><span lang="fr">Suivant</span><span lang="en">Next</span></button>
+  </div>
+  <div class="pm-estim" id="pm-estim"></div>
+</section>
+
+
+<footer id="contact">
+  <a class="bouton contact" href="mailto:eeteesart@gmail.com">Contact</a>
+  <div class="liens">
+    <a href="https://www.instagram.com/28soullab">Instagram</a>
+    <a href="https://substack.com/@28soullab">Substack</a>
+    <a href="https://www.linkedin.com/in/etienne-boschet-bb8525a3">LinkedIn</a>
+  </div>
+  <div class="liens soutien">
+    <span class="lbl"><span lang="fr">Soutenir</span><span lang="en">Support</span></span>
+    <a href="https://www.patreon.com/28SoulLab">Patreon</a>
+    <a href="https://buymeacoffee.com/28soullab">Buy Me a Coffee</a>
+  </div>
+  <p>© Étienne Boschet · eetee</p>
+</footer>
+
+
+
+<script>
+  document.querySelectorAll('.teintes button').forEach(b=>b.addEventListener('click',()=>{
+    document.documentElement.dataset.teinte=b.dataset.t;
+    document.querySelectorAll('.teintes button').forEach(x=>x.classList.toggle('actif',x===b));
+  }));
+  const choisirLangue=l=>{document.documentElement.lang=l;
+    document.querySelectorAll('.langues button').forEach(x=>x.classList.toggle('actif',x.dataset.l===l));
+    try{localStorage.setItem('langue',l)}catch(e){}};
+  document.querySelectorAll('.langues button').forEach(b=>b.addEventListener('click',()=>choisirLangue(b.dataset.l)));
+  try{const l=localStorage.getItem('langue');if(l)choisirLangue(l)}catch(e){}
+  const menu=document.getElementById('menu');
+  document.querySelectorAll('.burger').forEach(b=>b.addEventListener('click',()=>menu.classList.add('ouvert')));
+  menu.addEventListener('click',e=>{ if(e.target.closest('a,.fermer')) menu.classList.remove('ouvert'); });
+  const f=document.getElementById('flottant');
+  const maj=()=>f.classList.toggle('visible',window.scrollY>window.innerHeight*0.75);
+  window.addEventListener('scroll',maj,{passive:true});maj();
+</script>
+<script>
+(function(){
+  const L=(fr,en)=>`<span lang="fr">${fr}</span><span lang="en">${en}</span>`;
+  const T=(fr,en)=>document.documentElement.lang==='en'?en:fr;
+  const R={}; // réponses
+  const REG=[
+    ['192-sage-lumiere','Mythique','Mythical'],['178-couronne-spiralee','Visionnaire','Visionary'],['193-divin-nuage','Paysage onirique','Dreamlike landscape'],
+    ['187-blue-fern','Végétal','Botanical'],['147-strates-et-traces','Minéral','Mineral'],['141-eye-of-the-heart','Lumière','Light'],
+    ['161-sediments-pigmentaires','Abstrait, fluide','Abstract, fluid'],['153-bocal-1','Portrait','Portrait'],['170-here-melt-distinctions','Ornemental','Ornamental']];
+  const OPT={
+    occasion:[['soi','Pour moi','For myself'],['cadeau','Un cadeau','A gift'],['lieu','Un lieu','A place','Maison, restaurant, hôtel, bureau…','Home, restaurant, hotel, office…'],['evenement','Un événement','An event'],['memoire','Une commémoration','A commemoration']],
+    liberte:[['blanche','Carte blanche','Carte blanche','Je vous fais confiance : surprenez-moi.','I trust you: surprise me.',1],['equilibre','Un équilibre','A balance','Une direction claire, et de la place pour votre regard.','A clear direction, with room for your vision.',1.05],['fidele','Fidèle à mon idée','True to my idea','Une vision précise, à suivre de près.','A precise vision, to be followed closely.',1.15]],
+    type:[['tableau','Un tableau','A painting'],['sculpture','Une sculpture ou un objet','A sculpture or object'],['fresque','Une fresque','A mural'],['numerique','Une œuvre numérique ou un tirage','A digital work or print']],
+    forme:[['rect','Rectangle','Rectangle'],['carre','Carré','Square'],['libre','Forme libre','Free form','Panneau de bois découpé selon une silhouette','Wooden panel cut to a silhouette',1.2]],
+    support:[['toile','Toile','Canvas',null,null,1],['bois','Bois','Wood',null,null,1.05],['papier','Papier','Paper',null,null,.8],['plexi','Plexiglas','Plexiglass',null,null,1.2],['metal','Métal','Metal',null,null,1.2]],
+    medium:[['huile','Huile','Oil',null,null,1],['acrylique','Acrylique','Acrylic',null,null,.95],['hybride','Technique mixte','Mixed media',null,null,1.05],['libre','Laisser l’artiste choisir','Let the artist choose',null,null,1]],
+    detail:[['epure','Épuré','Minimal','Quelques gestes essentiels, beaucoup d’air.','A few essential gestures, plenty of air.',.8],['riche','Riche','Rich','Un équilibre entre masses et détails.','A balance of masses and details.',1],['minutieux','Minutieux','Meticulous','Une profusion de détails, un long travail.','A profusion of detail, a long labour.',1.35]],
+    delai:[['flexible','Flexible','Flexible','Pas d’urgence : l’œuvre vient à son rythme.','No rush: the work comes at its own pace.',.95],['standard','Standard','Standard','Environ 4 à 8 semaines.','About 4 to 8 weeks.',1],['urgent','Urgent','Urgent','Une date précise à tenir.','A precise date to meet.',1.25]]
+  };
+  const FORMATS={rect:[['S','30 × 40',30,40],['M','50 × 70',50,70],['L','80 × 100',80,100],['XL','100 × 150',100,150]],
+                 carre:[['S','30 × 30',30,30],['M','50 × 50',50,50],['L','80 × 80',80,80],['XL','100 × 100',100,100]]};
+  FORMATS.libre=FORMATS.rect;
+  const coef=(k,v)=>{const o=(OPT[k]||[]).find(x=>x[0]===v);return o&&o[5]!=null?o[5]:1};
+  const lib=(k,v)=>{const o=(OPT[k]||[]).find(x=>x[0]===v);return o?T(o[1],o[2]):''};
+  const tableau=()=>R.type==='tableau';
+
+  const ETAPES=[
+    {id:'occasion',q:L('Pour quelle occasion ?','What is the occasion?'),f:()=>choix('occasion'),ok:()=>R.occasion},
+    {id:'registres',q:L('Qu’est-ce qui vous touche ?','What moves you?'),aide:L('Choisissez jusqu’à trois images.','Choose up to three images.'),f:images,ok:()=>(R.registres||[]).length},
+    {id:'atmos',q:L('Quelle atmosphère ?','What atmosphere?'),f:atmos,ok:()=>true},
+    {id:'prompt',q:L('Votre prompt','Your prompt'),aide:L('Le thème, l’histoire, l’intention. Avec vos mots.','The theme, the story, the intention. In your own words.'),f:prompt,ok:()=>(R.prompt||'').trim().length>3},
+    {id:'liberte',q:L('Quelle liberté laissez-vous à l’artiste ?','How much freedom do you give the artist?'),f:()=>choix('liberte'),ok:()=>R.liberte},
+    {id:'type',q:L('Quel type d’œuvre ?','What kind of artwork?'),f:()=>choix('type'),ok:()=>R.type},
+    {id:'forme',si:tableau,q:L('Quelle forme ?','What shape?'),f:()=>choix('forme',true),ok:()=>R.forme},
+    {id:'format',si:tableau,q:L('Quel format ?','What size?'),aide:L('En centimètres. Pour une forme libre, la taille du rectangle qui l’entoure.','In centimetres. For a free form, the size of the rectangle around it.'),f:format,ok:()=>R.L>0&&R.H>0},
+    {id:'support',si:tableau,q:L('Support et médium','Surface and medium'),f:support,ok:()=>R.support&&R.medium},
+    {id:'surface',si:()=>R.type==='fresque',q:L('Quelle surface de mur ?','What wall area?'),aide:L('Une estimation suffit.','An estimate is enough.'),f:surfaceMur,ok:()=>true},
+    {id:'detail',q:L('Quel niveau de détail ?','What level of detail?'),f:()=>choix('detail'),ok:()=>R.detail},
+    {id:'delai',q:L('Quel délai ?','What timeframe?'),f:()=>choix('delai'),ok:()=>R.delai},
+    {id:'fin',q:L('Votre œuvre, en quelques lignes','Your artwork, in a few lines'),f:resultat,ok:()=>true,fin:true}
+  ];
+  let i=0;
+  const vis=()=>ETAPES.filter(e=>!e.si||e.si());
+  const $=id=>document.getElementById(id);
+
+  function choix(k,ligne){
+    const d=document.createElement('div');d.className='pm-choix'+(ligne?' ligne':'');
+    OPT[k].forEach(o=>{const b=document.createElement('button');b.type='button';
+      b.innerHTML=L(o[1],o[2])+(o[3]?`<small>${L(o[3],o[4])}</small>`:'');
+      if(R[k]===o[0])b.classList.add('actif');
+      b.onclick=()=>{R[k]=o[0];if(k==='forme'&&o[0]==='libre')R.support='bois';d.querySelectorAll('button').forEach(x=>x.classList.toggle('actif',x===b));maj();setTimeout(suivant,220)};
+      d.appendChild(b)});
+    return d;
+  }
+  function images(){
+    const d=document.createElement('div');d.className='pm-images';R.registres=R.registres||[];
+    REG.forEach(r=>{const b=document.createElement('button');b.type='button';
+      b.innerHTML=`<img src="images/peintures/vignettes/${r[0]}.jpg" alt="" loading="lazy"><span class="lbl">${L(r[1],r[2])}</span>`;
+      const k=r[1]+'|'+r[2];if(R.registres.includes(k))b.classList.add('actif');
+      b.onclick=()=>{const j=R.registres.indexOf(k);if(j>=0)R.registres.splice(j,1);else if(R.registres.length<3)R.registres.push(k);
+        b.classList.toggle('actif',R.registres.includes(k));maj()};d.appendChild(b)});
+    return d;
+  }
+  function curseur(k,a,b){
+    const d=document.createElement('div');d.className='pm-curseur';
+    if(R[k]==null)R[k]=50;
+    d.innerHTML=`<input type="range" min="0" max="100" value="${R[k]}"><div class="bornes"><span>${a}</span><span>${b}</span></div>`;
+    d.querySelector('input').oninput=e=>{R[k]=+e.target.value};return d;
+  }
+  function atmos(){const d=document.createElement('div');
+    d.appendChild(curseur('lumiere',L('Lumineux','Luminous'),L('Profond','Deep')));
+    d.appendChild(curseur('energie',L('Apaisé','Serene'),L('Vibrant','Vibrant')));return d}
+  function prompt(){
+    const d=document.createElement('div');
+    d.innerHTML=`<textarea placeholder="${T('Il était une fois…','Once upon a time…')}"></textarea>
+      <label class="mini">${L('Couleurs, mots-clés (facultatif)','Colours, keywords (optional)')}</label><input type="text">
+      <p class="pm-note" style="margin-top:.8rem">${L('Une photo de référence ? Vous pourrez la joindre à l’email final.','A reference photo? You can attach it to the final email.')}</p>`;
+    const t=d.querySelector('textarea'),m=d.querySelector('input');t.value=R.prompt||'';m.value=R.mots||'';
+    t.oninput=()=>{R.prompt=t.value;maj()};m.oninput=()=>{R.mots=m.value};return d;
+  }
+  function format(){
+    const d=document.createElement('div');const F=FORMATS[R.forme||'rect'];
+    const c=document.createElement('div');c.className='pm-choix ligne';
+    F.forEach(f=>{const b=document.createElement('button');b.type='button';b.innerHTML=`${f[0]}<small>${f[1]} cm</small>`;
+      if(R.L===f[2]&&R.H===f[3]&&!R.surMesure)b.classList.add('actif');
+      b.onclick=()=>{R.L=f[2];R.H=f[3];R.surMesure=false;l.value=f[2];h.value=f[3];c.querySelectorAll('button').forEach(x=>x.classList.toggle('actif',x===b));maj()};c.appendChild(b)});
+    d.appendChild(c);
+    const m=document.createElement('div');m.className='pm-mesure';
+    m.innerHTML=`<input type="number" min="10" max="400" placeholder="${T('Largeur','Width')}"><span>×</span><input type="number" min="10" max="400" placeholder="${T('Hauteur','Height')}"><span>cm</span>`;
+    const [l,h]=m.querySelectorAll('input');if(R.L){l.value=R.L;h.value=R.H}
+    const lire=()=>{R.L=+l.value||0;R.H=+(R.forme==='carre'?l.value:h.value)||0;if(R.forme==='carre')h.value=l.value;R.surMesure=true;c.querySelectorAll('button').forEach(x=>x.classList.remove('actif'));maj()};
+    l.oninput=lire;h.oninput=lire;
+    const lab=document.createElement('label');lab.className='mini';lab.innerHTML=L('Ou sur mesure','Or custom size');
+    d.appendChild(lab);d.appendChild(m);return d;
+  }
+  function support(){
+    const d=document.createElement('div');
+    const a=document.createElement('label');a.className='mini';a.innerHTML=L('Support','Surface');d.appendChild(a);
+    if(R.forme==='libre'){R.support='bois';const p=document.createElement('p');p.className='pm-note';p.style.textAlign='left';
+      p.innerHTML=L('Bois — la forme libre se découpe dans un panneau de bois.','Wood — a free form is cut from a wooden panel.');d.appendChild(p)}
+    else d.appendChild(choixSimple('support'));
+    const b=document.createElement('label');b.className='mini';b.innerHTML=L('Médium','Medium');d.appendChild(b);
+    d.appendChild(choixSimple('medium'));return d;
+  }
+  function choixSimple(k){
+    const d=document.createElement('div');d.className='pm-choix ligne';
+    OPT[k].forEach(o=>{const b=document.createElement('button');b.type='button';b.innerHTML=L(o[1],o[2]);
+      if(R[k]===o[0])b.classList.add('actif');
+      b.onclick=()=>{R[k]=o[0];d.querySelectorAll('button').forEach(x=>x.classList.toggle('actif',x===b));maj()};d.appendChild(b)});
+    return d;
+  }
+  function surfaceMur(){
+    const d=document.createElement('div');d.className='pm-mesure';
+    d.innerHTML=`<input type="number" min="1" placeholder="m²" value="${R.m2||''}"><span>m²</span>`;
+    d.querySelector('input').oninput=e=>{R.m2=+e.target.value||0};return d;
+  }
+  const arr=v=>Math.round(v/50)*50, chf=v=>v.toLocaleString('fr-CH').replace(/ |,/g,' ')+' CHF';
+  function prix(){
+    if(!tableau()||!R.L||!R.H)return null;
+    let p=2.55*Math.pow(R.L+R.H,1.36);
+    p*=coef('forme',R.forme)*coef('support',R.support)*coef('medium',R.medium)*coef('detail',R.detail)*coef('delai',R.delai)*coef('liberte',R.liberte);
+    p=Math.max(p,300);return [arr(p*.9),arr(p*1.15)];
+  }
+  function lignes(){
+    const reg=(R.registres||[]).map(k=>T(...k.split('|'))).join(', ');
+    const t=[[T('Occasion','Occasion'),lib('occasion',R.occasion)],[T('Registres','Registers'),reg],
+      [T('Atmosphère','Atmosphere'),(R.lumiere<40?T('lumineuse','luminous'):R.lumiere>60?T('profonde','deep'):T('nuancée','nuanced'))+', '+(R.energie<40?T('apaisée','serene'):R.energie>60?T('vibrante','vibrant'):T('équilibrée','balanced'))],
+      [T('Liberté','Freedom'),lib('liberte',R.liberte)],[T('Œuvre','Artwork'),lib('type',R.type)]];
+    if(tableau())t.push([T('Forme','Shape'),lib('forme',R.forme)],[T('Format','Size'),`${R.L} × ${R.H} cm`],[T('Support','Surface'),lib('support',R.support)],[T('Médium','Medium'),lib('medium',R.medium)]);
+    if(R.type==='fresque'&&R.m2)t.push([T('Surface','Area'),R.m2+' m²']);
+    t.push([T('Détail','Detail'),lib('detail',R.detail)],[T('Délai','Timeframe'),lib('delai',R.delai)]);
+    return t;
+  }
+  function resultat(){
+    const d=document.createElement('div');const p=prix();
+    d.innerHTML=`<ul class="pm-recap">${lignes().map(l=>`<li><span>${l[0]}</span><span>${l[1]||'—'}</span></li>`).join('')}</ul>
+      <p class="pm-prix">${p?chf(p[0])+' – '+chf(p[1]):L('Sur devis','On quotation')}</p>
+      <p class="pm-note">${p?L('Estimation indicative. Le prix définitif est confirmé avec l’esquisse, selon la complexité du thème.','Indicative estimate. The final price is confirmed with the sketch, depending on the complexity of the theme.'):L('Chaque sculpture, fresque ou œuvre numérique est unique : je vous propose un devis personnalisé.','Every sculpture, mural or digital work is unique: I will send you a personalised quotation.')}<br>${L('Un acompte de 30 % lance le travail, après validation de l’esquisse.','A 30% deposit starts the work, once the sketch is approved.')}</p>
+      <a class="bouton-collab pm-envoi" id="pm-mail">${L('Envoyer ma demande','Send my request')}</a>`;
+    const corps=[T('Bonjour Étienne,','Hello Étienne,'),'',T('Voici mon prompt :','Here is my prompt:'),R.prompt||'',R.mots?'('+R.mots+')':'','',
+      ...lignes().map(l=>l[0]+' : '+(l[1]||'—')),'',T('Estimation : ','Estimate: ')+(p?chf(p[0])+' – '+chf(p[1]):T('sur devis','on quotation')),'',T('Mon nom :','My name:'),T('Mon téléphone (facultatif) :','My phone (optional):')].join('\n');
+    d.querySelector('#pm-mail').href='mailto:eeteesart@gmail.com?subject='+encodeURIComponent('Prompt Me — '+lib('type',R.type))+'&body='+encodeURIComponent(corps);
+    return d;
+  }
+  function maj(){
+    const E=vis()[i];$('pm-suite').disabled=!E.ok();
+    const p=prix();$('pm-estim').innerHTML=p&&!E.fin?`${L('Estimation','Estimate')} : <b>${chf(p[0])} – ${chf(p[1])}</b>`:'';
+  }
+  function afficher(){
+    const V=vis();i=Math.min(i,V.length-1);const E=V[i];
+    const z=$('pm-etape');z.innerHTML=`<p class="pm-num">${i+1} / ${V.length}</p><p class="pm-q">${E.q}</p>${E.aide?`<p class="pm-aide">${E.aide}</p>`:''}`;
+    z.appendChild(E.f());z.style.animation='none';z.offsetHeight;z.style.animation='';
+    $('pm-barre').style.width=((i+1)/V.length*100)+'%';
+    $('pm-retour').classList.toggle('cache',i===0);$('pm-suite').classList.toggle('cache',!!E.fin);maj();
+  }
+  function suivant(){const E=vis()[i];if(!E.ok()||E.fin)return;i++;afficher();window.scrollTo({top:$('pm').getBoundingClientRect().top+scrollY-80,behavior:'smooth'})}
+  $('pm-suite').onclick=suivant;
+  $('pm-retour').onclick=()=>{if(i>0){i--;afficher()}};
+  document.querySelectorAll('.langues button').forEach(b=>b.addEventListener('click',()=>setTimeout(afficher,0)));
+  afficher();
+})();
+</script>
+<script src="menu-plis.js"></script>
+</body>
+</html>
