@@ -90,7 +90,7 @@
 <footer>
   <!-- Étape 1 -->
   <div class="outils" id="outils-image">
-    <p class="aide" style="width:100%">Choisis une peinture. Pour l'exemple, <em>Equus Igneus</em> est déjà détouré.</p>
+    <p class="aide" style="width:100%">Choisis une peinture. Pour l'exemple, <em>Equus Igneus</em> est chargé avec son calque de cheval.</p>
     <button id="b-equus" class="principal">Equus Igneus</button>
     <button id="b-importer">Importer une image…</button>
     <input type="file" id="fichier" accept="image/*">
@@ -100,10 +100,17 @@
 
   <!-- Étape 2 -->
   <div class="outils" id="outils-detour">
-    <p class="aide" style="width:100%">Trace au doigt ou au Pencil un contour fermé pour <b>ajouter</b> ou <b>retirer</b> une zone de la forme à animer. Ce qui reste assombri ne bouge pas : c'est le fond, qui sera reconstitué sous la forme.</p>
-    <button id="b-ajouter" class="on">Lasso : ajouter</button>
-    <button id="b-retirer">Lasso : retirer</button>
-    <button id="b-masque-auto">Masque automatique</button>
+    <p class="aide" style="width:100%">Le plus précis : <b>importe le calque de la forme</b> exporté de Procreate en PNG transparent, à la même taille que l'image. Sinon, corrige au <b>lasso</b> (grandes zones) ou au <b>pinceau / gomme</b> (détails). Ce qui reste assombri est le fond : il ne bouge pas et sera reconstitué sous la forme.</p>
+    <button id="b-calque" class="principal">Importer le calque de la forme…</button>
+    <input type="file" id="fichier-calque" accept="image/png,image/*">
+    <button id="b-calque-origine">Revenir au calque d'origine</button>
+    <span class="sep"></span>
+    <button data-outil-detour="lasso+" class="on">Lasso +</button>
+    <button data-outil-detour="lasso-">Lasso −</button>
+    <button data-outil-detour="pinceau">Pinceau</button>
+    <button data-outil-detour="gomme">Gomme</button>
+    <label class="champ">Taille <input type="range" id="taille-pinceau" min="4" max="120" value="28"></label>
+    <button id="b-annuler">↶ Annuler</button>
     <button id="b-effacer" class="danger">Tout effacer</button>
     <span class="sep"></span>
     <label class="champ">Finesse du maillage
@@ -179,8 +186,9 @@ const etat = {
   imageCanvas: null,     // image source à la résolution de travail
   masque: null,          // canvas : alpha = forme
   masqueVersion: 0,
-  masqueAuto: null,      // URL d'un masque pré-calculé (Equus)
-  lasso: null, modeLasso: 'ajouter',
+  calque: null,          // calque de la forme (PNG transparent), aligné sur l'image
+  calqueOrigine: null,   // copie pour « revenir au calque d'origine »
+  lasso: null, trait: null, outilDetour: 'lasso+', historique: [],
   // animation
   mesh: null, arap: null, meshVersion: -1,
   X: null,               // positions courantes des sommets
@@ -269,7 +277,7 @@ function echelleEcran() { const r = ov.getBoundingClientRect(); return etat.W / 
 function chargerImg(url) {
   return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
 }
-async function definirImage(img, masqueAutoURL) {
+async function definirImage(img, calqueURL) {
   const k = Math.min(1, MAX_COTE / Math.max(img.naturalWidth, img.naturalHeight));
   const W = Math.round(img.naturalWidth * k), H = Math.round(img.naturalHeight * k);
   etat.W = W; etat.H = H;
@@ -278,22 +286,37 @@ async function definirImage(img, masqueAutoURL) {
   ic.getContext('2d').drawImage(img, 0, 0, W, H);
   etat.imageCanvas = ic;
   etat.masque = document.createElement('canvas'); etat.masque.width = W; etat.masque.height = H;
-  etat.masqueAuto = masqueAutoURL || null;
-  $('b-masque-auto').style.display = masqueAutoURL ? '' : 'none';
-  if (masqueAutoURL) await appliquerMasqueAuto();
+  etat.calque = etat.calqueOrigine = null; etat.historique = [];
+  if (calqueURL) appliquerCalque(await chargerImg(calqueURL), true);
+  $('b-calque-origine').style.display = etat.calqueOrigine ? '' : 'none';
   etat.masqueVersion++;
   etat.mesh = null; etat.pins = []; etat.cles = []; etat.cibles = [];
   chargerTexture(tex.fond, ic);
   ajusterCadre(); rendu();
 }
-async function appliquerMasqueAuto() {
-  const m = await chargerImg(etat.masqueAuto);
+// Un calque transparent donne à la fois la silhouette (son alpha) et les couleurs propres de la forme.
+function appliquerCalque(img, origine) {
   const { W, H } = etat, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const cx = c.getContext('2d'); cx.drawImage(m, 0, 0, W, H);
-  const d = cx.getImageData(0, 0, W, H);
-  for (let i = 0; i < d.data.length; i += 4) { d.data[i + 3] = d.data[i]; d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; }
-  const mc = etat.masque.getContext('2d'); mc.clearRect(0, 0, W, H); mc.putImageData(d, 0, 0);
+  const cx = c.getContext('2d'); cx.drawImage(img, 0, 0, W, H);
+  const d = cx.getImageData(0, 0, W, H).data; let transparents = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) transparents++;
+  if (transparents < W * H * 0.05) { message('Ce calque n\'a pas de transparence : exporte-le en PNG sans fond.'); return false; }
+  if (Math.abs(img.naturalWidth / img.naturalHeight - W / H) > 0.01) message('Attention : le calque n\'a pas les mêmes proportions que l\'image.');
+  memoriserMasque();
+  etat.calque = c; if (origine) etat.calqueOrigine = c;
+  const mc = etat.masque.getContext('2d'); mc.clearRect(0, 0, W, H); mc.drawImage(c, 0, 0);
   etat.masqueVersion++;
+  return true;
+}
+function memoriserMasque() {
+  if (!etat.masque) return;
+  const c = document.createElement('canvas'); c.width = etat.W; c.height = etat.H; c.getContext('2d').drawImage(etat.masque, 0, 0);
+  etat.historique.push(c); if (etat.historique.length > 15) etat.historique.shift();
+}
+function annulerMasque() {
+  const c = etat.historique.pop(); if (!c) return;
+  const mc = etat.masque.getContext('2d'); mc.clearRect(0, 0, etat.W, etat.H); mc.drawImage(c, 0, 0);
+  etat.masqueVersion++; rendu();
 }
 
 /* ------------------------------------------------- Reconstitution du fond */
@@ -478,8 +501,11 @@ async function preparerAnimation() {
   if (total < 50) { $('attente').classList.remove('visible'); message('Détoure d\'abord une forme (étape 2).'); return false; }
   // forme (image + alpha du masque)
   const src = etat.imageCanvas.getContext('2d').getImageData(0, 0, W, H);
-  const forme = new ImageData(W, H);
-  for (let i = 0; i < W * H; i++) { forme.data.set(src.data.subarray(i*4, i*4+3), i*4); forme.data[i*4+3] = alpha[i]; }
+  // couleurs de la forme : le calque (s'il existe) posé sur l'image, alpha = masque
+  const fc = document.createElement('canvas'); fc.width = W; fc.height = H; const fx = fc.getContext('2d');
+  fx.drawImage(etat.imageCanvas, 0, 0); if (etat.calque) fx.drawImage(etat.calque, 0, 0);
+  const forme = fx.getImageData(0, 0, W, H);
+  for (let i = 0; i < W * H; i++) forme.data[i*4+3] = alpha[i];
   // fond : trou = masque dilaté de quelques pixels
   const bin = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) bin[i] = alpha[i] > 8 ? 1 : 0;
   const I = integrale(bin, W, H), R = Math.max(3, Math.round(Math.max(W, H) / 300)), trou = new Uint8Array(W * H);
@@ -606,7 +632,7 @@ function dessinerDetour() {
     const e = echelleEcran();
     octx.beginPath(); octx.moveTo(...etat.lasso[0]); for (const p of etat.lasso) octx.lineTo(...p);
     octx.lineWidth = 2.5 * e; octx.setLineDash([8 * e, 6 * e]);
-    octx.strokeStyle = etat.modeLasso === 'ajouter' ? '#e0b44c' : '#d9705a'; octx.stroke(); octx.setLineDash([]);
+    octx.strokeStyle = etat.outilDetour === 'lasso+' ? '#e0b44c' : '#d9705a'; octx.stroke(); octx.setLineDash([]);
   }
 }
 function dessinerEpingles() {
@@ -634,7 +660,12 @@ ov.addEventListener('pointerdown', e => {
   if (!etat.W || etat.export) return;
   ov.setPointerCapture(e.pointerId);
   const [x, y] = versCanvas(e);
-  if (etat.etape === 'detour') { etat.lasso = [[x, y]]; rendu(); return; }
+  if (etat.etape === 'detour') {
+    memoriserMasque();
+    if (etat.outilDetour.startsWith('lasso')) etat.lasso = [[x, y]];
+    else { etat.trait = [x, y]; peindre(x, y); }
+    rendu(); return;
+  }
   if (etat.etape !== 'animer' || !etat.mesh) return;
   if (etat.lecture) basculerLecture(false);
   let k = epingleSous(x, y);
@@ -651,19 +682,28 @@ ov.addEventListener('pointermove', e => {
   if (!etat.W) return;
   const [x, y] = versCanvas(e);
   if (etat.etape === 'detour' && etat.lasso) { etat.lasso.push([x, y]); rendu(); return; }
+  if (etat.etape === 'detour' && etat.trait) { peindre(x, y); rendu(); return; }
   const g = etat.glisse; if (!g) return;
   etat.cibles[g.k] = [x + g.dx, y + g.dy]; g.bouge = true;
   etat.arap.resoudre(etat.X, etat.cibles, 6);
   rendu();
 });
+function peindre(x, y) {
+  const c = etat.masque.getContext('2d'), [x0, y0] = etat.trait;
+  c.save(); c.globalCompositeOperation = etat.outilDetour === 'pinceau' ? 'source-over' : 'destination-out';
+  c.lineCap = c.lineJoin = 'round'; c.lineWidth = +$('taille-pinceau').value * echelleEcran();
+  c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x + 0.01, y); c.stroke(); c.restore();
+  etat.trait = [x, y]; etat.masqueVersion++;
+}
 function finPointeur() {
+  if (etat.etape === 'detour' && etat.trait) { etat.trait = null; rendu(); return; }
   if (etat.etape === 'detour' && etat.lasso) {
     if (etat.lasso.length > 2) {
       const c = etat.masque.getContext('2d'); c.save();
-      c.globalCompositeOperation = etat.modeLasso === 'ajouter' ? 'source-over' : 'destination-out';
+      c.globalCompositeOperation = etat.outilDetour === 'lasso+' ? 'source-over' : 'destination-out';
       c.beginPath(); c.moveTo(...etat.lasso[0]); for (const p of etat.lasso) c.lineTo(...p); c.closePath();
       c.fillStyle = '#fff'; c.fill(); c.restore(); etat.masqueVersion++;
-    }
+    } else etat.historique.pop();
     etat.lasso = null; rendu(); return;
   }
   if (etat.glisse) {
@@ -772,23 +812,33 @@ async function allerA(etape) {
 document.querySelectorAll('nav.etapes button').forEach(b => b.addEventListener('click', () => allerA(b.dataset.etape)));
 $('b-vers-detour').addEventListener('click', () => allerA('detour'));
 $('b-vers-animer').addEventListener('click', () => allerA('animer'));
-$('b-equus').addEventListener('click', async () => { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-masque.png'); allerA('detour'); });
+$('b-equus').addEventListener('click', async () => { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-calque.png'); allerA('detour'); });
 $('b-importer').addEventListener('click', () => $('fichier').click());
 $('fichier').addEventListener('change', async () => {
   const f = $('fichier').files[0]; if (!f) return;
   const url = URL.createObjectURL(f); await definirImage(await chargerImg(url), null); allerA('detour');
 });
-$('b-ajouter').addEventListener('click', () => { etat.modeLasso = 'ajouter'; $('b-ajouter').classList.add('on'); $('b-retirer').classList.remove('on'); });
-$('b-retirer').addEventListener('click', () => { etat.modeLasso = 'retirer'; $('b-retirer').classList.add('on'); $('b-ajouter').classList.remove('on'); });
-$('b-masque-auto').addEventListener('click', async () => { if (etat.masqueAuto) { await appliquerMasqueAuto(); rendu(); } });
-$('b-effacer').addEventListener('click', () => { etat.masque.getContext('2d').clearRect(0, 0, etat.W, etat.H); etat.masqueVersion++; rendu(); });
+document.querySelectorAll('[data-outil-detour]').forEach(b => b.addEventListener('click', () => {
+  etat.outilDetour = b.dataset.outilDetour;
+  document.querySelectorAll('[data-outil-detour]').forEach(o => o.classList.toggle('on', o === b));
+}));
+$('b-calque').addEventListener('click', () => $('fichier-calque').click());
+$('fichier-calque').addEventListener('change', async () => {
+  const f = $('fichier-calque').files[0]; if (!f || !etat.W) return;
+  const url = URL.createObjectURL(f);
+  if (appliquerCalque(await chargerImg(url), false)) message('Calque importé : la silhouette et les couleurs viennent de lui.');
+  $('fichier-calque').value = ''; rendu();
+});
+$('b-calque-origine').addEventListener('click', () => { if (etat.calqueOrigine) { appliquerCalque(etat.calqueOrigine, false); rendu(); } });
+$('b-annuler').addEventListener('click', annulerMasque);
+$('b-effacer').addEventListener('click', () => { memoriserMasque(); etat.masque.getContext('2d').clearRect(0, 0, etat.W, etat.H); etat.masqueVersion++; rendu(); });
 $('b-outil-epingle').addEventListener('click', () => { etat.outil = 'epingle'; $('b-outil-epingle').classList.add('on'); $('b-outil-retirer').classList.remove('on'); });
 $('b-outil-retirer').addEventListener('click', () => { etat.outil = 'retirer'; $('b-outil-retirer').classList.add('on'); $('b-outil-epingle').classList.remove('on'); });
 $('b-maillage').addEventListener('click', () => { etat.voirMaillage = !etat.voirMaillage; $('b-maillage').classList.toggle('on', etat.voirMaillage); rendu(); });
 
 // démarrage : Equus Igneus chargé d'emblée
 (async () => {
-  try { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-masque.png'); } catch (e) { console.warn(e); }
+  try { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-calque.png'); } catch (e) { console.warn(e); }
   allerA('image');
 })();
 </script>
