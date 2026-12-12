@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Atelier mouvement — prototype</title>
+<meta name="claude:search" content="Prototype d'atelier d'animation pour peintures : on détoure une forme, on pose des épingles et on la déforme au doigt comme une matière souple. Des poses clés sur une ligne de temps sont interpolées en mouvement fluide, puis exportées en vidéo. Proche d'un outil de « puppet warp » ou de marionnette 2D, sur fond sombre.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fond: #0f1412;
+    --panneau: #171e1b;
+    --ligne: #2c3833;
+    --texte: #e8e4da;
+    --doux: #9aa59f;
+    --accent: #e0b44c;
+    --accent2: #5fb3a1;
+    --danger: #d9705a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+    font-family: 'Jost', system-ui, sans-serif; font-weight: 300; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; border-bottom: 1px solid var(--ligne); flex-wrap: wrap; }
+  header h1 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.45rem; margin: 0; letter-spacing: .02em; }
+  header h1 em { color: var(--doux); font-weight: 400; font-size: 1rem; margin-left: .4rem; }
+  nav.etapes { display: flex; gap: .4rem; margin-left: auto; }
+  nav.etapes button { background: none; border: 1px solid var(--ligne); color: var(--doux); }
+  nav.etapes button.actif { border-color: var(--accent); color: var(--accent); }
+  button, select, input[type=number] {
+    font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau);
+    border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; cursor: pointer; min-height: 40px; }
+  input[type=number] { width: 5rem; border-radius: 8px; padding: .4rem .5rem; }
+  select { border-radius: 8px; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+  button.principal { border-color: var(--accent); color: var(--accent); }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  #scene { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: .6rem; }
+  #cadre { position: relative; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #cadre canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { touch-action: none; }
+  #attente { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(15,20,18,.75); font-family: 'Cormorant Garamond', serif; font-size: 1.4rem; font-style: italic; }
+  #attente.visible { display: flex; }
+  #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #2a332f; color: var(--texte);
+    border: 1px solid var(--accent); border-radius: 12px; padding: .7rem 1.1rem; display: none; z-index: 10; max-width: 90vw; }
+  #toast.visible { display: block; }
+  footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); }
+  .outils { display: none; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .outils.visible { display: flex; }
+  .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .3rem; }
+  .aide { color: var(--doux); font-size: .88rem; margin: .1rem 0 .55rem; line-height: 1.4; }
+  label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
+  input[type=range] { accent-color: var(--accent); }
+  #timeline { display: flex; align-items: center; gap: .6rem; width: 100%; margin-top: .6rem; }
+  #piste { position: relative; flex: 1; height: 44px; }
+  #piste input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 2; }
+  #rail { position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: var(--ligne); border-radius: 2px; }
+  #cles { position: absolute; inset: 0; pointer-events: none; }
+  .cle { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; transform: rotate(45deg);
+    background: var(--accent); border: 2px solid #1a1408; }
+  #curseur { position: absolute; top: 4px; bottom: 4px; width: 2px; margin-left: -1px; background: var(--accent2); pointer-events: none; }
+  #temps { font-variant-numeric: tabular-nums; min-width: 4.5rem; text-align: right; color: var(--doux); }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Atelier mouvement<em>prototype · étape 1</em></h1>
+  <nav class="etapes">
+    <button data-etape="image" class="actif">1 · Image</button>
+    <button data-etape="detour">2 · Détourer</button>
+    <button data-etape="animer">3 · Animer</button>
+  </nav>
+</header>
+
+<div id="scene">
+  <div id="cadre">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+    <div id="attente">Préparation…</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<footer>
+  <!-- Étape 1 -->
+  <div class="outils" id="outils-image">
+    <p class="aide" style="width:100%">Choisis une peinture. Pour l'exemple, <em>Equus Igneus</em> est déjà détouré.</p>
+    <button id="b-equus" class="principal">Equus Igneus</button>
+    <button id="b-importer">Importer une image…</button>
+    <input type="file" id="fichier" accept="image/*">
+    <span class="sep"></span>
+    <button id="b-vers-detour">Suivant : détourer →</button>
+  </div>
+
+  <!-- Étape 2 -->
+  <div class="outils" id="outils-detour">
+    <p class="aide" style="width:100%">Trace au doigt ou au Pencil un contour fermé pour <b>ajouter</b> ou <b>retirer</b> une zone de la forme à animer. Ce qui reste assombri ne bouge pas : c'est le fond, qui sera reconstitué sous la forme.</p>
+    <button id="b-ajouter" class="on">Lasso : ajouter</button>
+    <button id="b-retirer">Lasso : retirer</button>
+    <button id="b-masque-auto">Masque automatique</button>
+    <button id="b-effacer" class="danger">Tout effacer</button>
+    <span class="sep"></span>
+    <label class="champ">Finesse du maillage
+      <input type="range" id="finesse" min="50" max="150" value="95"></label>
+    <span class="sep"></span>
+    <button id="b-vers-animer" class="principal">Suivant : animer →</button>
+  </div>
+
+  <!-- Étape 3 -->
+  <div class="outils" id="outils-animer">
+    <p class="aide" id="aide-animer" style="width:100%">Touche la forme pour poser des <b>épingles</b> (tête, sabots, queue, crinière…). Puis déplace le curseur du temps et <b>glisse une épingle</b> : une pose clé ◆ est créée à cet instant. L'app calcule toutes les images entre les poses.</p>
+    <button id="b-outil-epingle" class="on">Épingler / glisser</button>
+    <button id="b-outil-retirer">Retirer une épingle</button>
+    <button id="b-maillage">Voir le maillage</button>
+    <span class="sep"></span>
+    <button id="b-cle-suppr" class="danger">Supprimer la pose ◆ ici</button>
+    <button id="b-repos">Pose de repos ici</button>
+    <span class="sep"></span>
+    <label class="champ">Mouvement
+      <select id="interp">
+        <option value="fluide">Fluide (courbe)</option>
+        <option value="douce">Doux (ralentis)</option>
+        <option value="lineaire">Linéaire</option>
+      </select></label>
+    <label class="champ">Durée <input type="number" id="duree" min="0.5" max="20" step="0.5" value="2"> s</label>
+    <button id="b-boucle" class="on">Boucle</button>
+    <span class="sep"></span>
+    <button id="b-export" class="principal">Exporter la vidéo</button>
+    <div id="timeline">
+      <button id="b-lecture" class="principal" style="min-width:6.5rem">▶ Lire</button>
+      <div id="piste">
+        <div id="rail"></div>
+        <div id="cles"></div>
+        <div id="curseur"></div>
+        <input type="range" id="temps-range" min="0" max="2" step="0.0416667" value="0">
+      </div>
+      <span id="temps">0,00 s</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+'use strict';
+/* =========================================================================
+   Atelier mouvement — prototype étape 1
+   - détourage (masque) + reconstitution du fond (push-pull)
+   - maillage triangulé sur la forme
+   - déformation « aussi rigide que possible » (ARAP, Sorkine & Alexa 2007)
+   - poses clés sur les épingles + interpolation (Catmull-Rom / ease / linéaire)
+   - rendu WebGL, export vidéo via MediaRecorder
+   ========================================================================= */
+
+const MAX_COTE = 1600;
+const $ = id => document.getElementById(id);
+let minuterieToast = 0;
+function message(txt) { const t = $('toast'); t.textContent = txt; t.classList.add('visible');
+  clearTimeout(minuterieToast); minuterieToast = setTimeout(() => t.classList.remove('visible'), 4000); }
+let telechargements = null;
+if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { telechargements = d; }).catch(() => {});
+async function sauver(nom, blob) {
+  if (telechargements) {
+    try { await telechargements.save({ filename: nom, data: blob }); message('Vidéo enregistrée.'); }
+    catch (e) { message(e && e.code === 'declined' ? 'Enregistrement annulé.' : 'Impossible d\'enregistrer la vidéo ici.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+const etat = {
+  etape: 'image',
+  W: 0, H: 0,
+  imageCanvas: null,     // image source à la résolution de travail
+  masque: null,          // canvas : alpha = forme
+  masqueVersion: 0,
+  masqueAuto: null,      // URL d'un masque pré-calculé (Equus)
+  lasso: null, modeLasso: 'ajouter',
+  // animation
+  mesh: null, arap: null, meshVersion: -1,
+  X: null,               // positions courantes des sommets
+  pins: [],              // {id, v}
+  cibles: [],            // [x,y] par épingle (pose courante)
+  cles: [],              // {t, cibles: Map(id -> [x,y]), X: Float64Array}
+  t: 0, duree: 2, boucle: true, interp: 'fluide',
+  lecture: false, export: false,
+  outil: 'epingle', voirMaillage: false,
+  glisse: null, prochainId: 1,
+};
+
+/* ------------------------------------------------------------------ WebGL */
+const glCanvas = $('gl'), ov = $('ov'), octx = ov.getContext('2d');
+const gl = glCanvas.getContext('webgl', { premultipliedAlpha: true, alpha: false, preserveDrawingBuffer: true, antialias: true });
+if (!gl) message('WebGL indisponible sur ce navigateur.');
+
+const VS = `attribute vec2 aPos; attribute vec2 aUV; uniform vec2 uRes; varying vec2 vUV;
+void main(){ vec2 p = aPos / uRes * 2.0 - 1.0; gl_Position = vec4(p.x, -p.y, 0.0, 1.0); vUV = aUV; }`;
+const FS = `precision mediump float; varying vec2 vUV; uniform sampler2D uTex;
+void main(){ gl_FragColor = texture2D(uTex, vUV); }`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const loc = { pos: gl.getAttribLocation(prog, 'aPos'), uv: gl.getAttribLocation(prog, 'aUV'), res: gl.getUniformLocation(prog, 'uRes') };
+const tex = { fond: gl.createTexture(), forme: gl.createTexture() };
+const buf = { quadPos: gl.createBuffer(), quadUV: gl.createBuffer(), pos: gl.createBuffer(), uv: gl.createBuffer(), idx: gl.createBuffer() };
+let nIndices = 0;
+
+function chargerTexture(t, source) {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+function attribut(l, b, n) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); }
+
+function dessinerGL(avecForme) {
+  const { W, H } = etat;
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(loc.res, W, H);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  // fond
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.quadPos);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, W,0, 0,H, W,H]), gl.STATIC_DRAW);
+  attribut(loc.pos, buf.quadPos, 2); attribut(loc.uv, buf.quadUV, 2);
+  gl.bindTexture(gl.TEXTURE_2D, tex.fond);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (!avecForme || !etat.mesh) return;
+  // forme déformée
+  const X = etat.X, p32 = etat.mesh.pos32;
+  for (let i = 0; i < X.length; i++) p32[i] = X[i];
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos); gl.bufferData(gl.ARRAY_BUFFER, p32, gl.DYNAMIC_DRAW);
+  attribut(loc.pos, buf.pos, 2); attribut(loc.uv, buf.uv, 2);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.idx);
+  gl.bindTexture(gl.TEXTURE_2D, tex.forme);
+  gl.drawElements(gl.TRIANGLES, nIndices, etat.mesh.idxType, 0);
+}
+gl.bindBuffer(gl.ARRAY_BUFFER, buf.quadUV);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 0,1, 1,1]), gl.STATIC_DRAW);
+
+/* ------------------------------------------------------------ Mise en page */
+function ajusterCadre() {
+  if (!etat.W) return;
+  const sc = $('scene'), r = sc.getBoundingClientRect();
+  const dispoW = r.width - 12, dispoH = r.height - 12;
+  const k = Math.min(dispoW / etat.W, dispoH / etat.H);
+  $('cadre').style.width = Math.floor(etat.W * k) + 'px';
+  $('cadre').style.height = Math.floor(etat.H * k) + 'px';
+}
+window.addEventListener('resize', () => { ajusterCadre(); rendu(); });
+
+function versCanvas(e) {
+  const r = ov.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * etat.W, (e.clientY - r.top) / r.height * etat.H];
+}
+function echelleEcran() { const r = ov.getBoundingClientRect(); return etat.W / r.width; }
+
+/* ---------------------------------------------------------------- Images */
+function chargerImg(url) {
+  return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
+}
+async function definirImage(img, masqueAutoURL) {
+  const k = Math.min(1, MAX_COTE / Math.max(img.naturalWidth, img.naturalHeight));
+  const W = Math.round(img.naturalWidth * k), H = Math.round(img.naturalHeight * k);
+  etat.W = W; etat.H = H;
+  for (const c of [glCanvas, ov]) { c.width = W; c.height = H; }
+  const ic = document.createElement('canvas'); ic.width = W; ic.height = H;
+  ic.getContext('2d').drawImage(img, 0, 0, W, H);
+  etat.imageCanvas = ic;
+  etat.masque = document.createElement('canvas'); etat.masque.width = W; etat.masque.height = H;
+  etat.masqueAuto = masqueAutoURL || null;
+  $('b-masque-auto').style.display = masqueAutoURL ? '' : 'none';
+  if (masqueAutoURL) await appliquerMasqueAuto();
+  etat.masqueVersion++;
+  etat.mesh = null; etat.pins = []; etat.cles = []; etat.cibles = [];
+  chargerTexture(tex.fond, ic);
+  ajusterCadre(); rendu();
+}
+async function appliquerMasqueAuto() {
+  const m = await chargerImg(etat.masqueAuto);
+  const { W, H } = etat, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const cx = c.getContext('2d'); cx.drawImage(m, 0, 0, W, H);
+  const d = cx.getImageData(0, 0, W, H);
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i + 3] = d.data[i]; d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; }
+  const mc = etat.masque.getContext('2d'); mc.clearRect(0, 0, W, H); mc.putImageData(d, 0, 0);
+  etat.masqueVersion++;
+}
+
+/* ------------------------------------------------- Reconstitution du fond */
+// Push-pull : on remplit le trou laissé par la forme en diffusant les couleurs voisines.
+function reconstituerFond(rgba, trou, W, H) {
+  const niveaux = [];
+  let w = W, h = H;
+  let c = new Float32Array(w * h * 3), p = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const ok = trou[i] ? 0 : 1; p[i] = ok;
+    c[i*3] = rgba[i*4] * ok; c[i*3+1] = rgba[i*4+1] * ok; c[i*3+2] = rgba[i*4+2] * ok;
+  }
+  niveaux.push({ w, h, c, p });
+  while (w > 1 || h > 1) {
+    const w2 = Math.ceil(w / 2), h2 = Math.ceil(h / 2);
+    const c2 = new Float32Array(w2 * h2 * 3), p2 = new Float32Array(w2 * h2);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, j = (y >> 1) * w2 + (x >> 1);
+      p2[j] += p[i]; c2[j*3] += c[i*3]; c2[j*3+1] += c[i*3+1]; c2[j*3+2] += c[i*3+2];
+    }
+    for (let j = 0; j < w2 * h2; j++) {
+      const s = p2[j]; if (s > 0) { const k = Math.min(s, 1) / s; c2[j*3] *= k; c2[j*3+1] *= k; c2[j*3+2] *= k; p2[j] = Math.min(s, 1); }
+    }
+    w = w2; h = h2; c = c2; p = p2; niveaux.push({ w, h, c, p });
+  }
+  for (let n = niveaux.length - 2; n >= 0; n--) {
+    const L = niveaux[n], G = niveaux[n + 1];
+    for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+      const i = y * L.w + x, a = L.p[i]; if (a >= 1) continue;
+      // échantillon bilinéaire du niveau grossier (couleurs normalisées)
+      const gx = Math.min(Math.max((x + .5) / 2 - .5, 0), G.w - 1), gy = Math.min(Math.max((y + .5) / 2 - .5, 0), G.h - 1);
+      const x0 = Math.floor(gx), y0 = Math.floor(gy), x1 = Math.min(x0 + 1, G.w - 1), y1 = Math.min(y0 + 1, G.h - 1);
+      const fx = gx - x0, fy = gy - y0;
+      for (let k = 0; k < 3; k++) {
+        const v = (q) => G.p[q] > 0 ? G.c[q*3+k] / G.p[q] : 0;
+        const val = (v(y0*G.w+x0) * (1-fx) + v(y0*G.w+x1) * fx) * (1-fy) + (v(y1*G.w+x0) * (1-fx) + v(y1*G.w+x1) * fx) * fy;
+        L.c[i*3+k] += (1 - a) * val;
+      }
+      L.p[i] = 1;
+    }
+  }
+  const out = new ImageData(W, H), L = niveaux[0];
+  for (let i = 0; i < W * H; i++) {
+    out.data[i*4] = L.c[i*3]; out.data[i*4+1] = L.c[i*3+1]; out.data[i*4+2] = L.c[i*3+2]; out.data[i*4+3] = 255;
+  }
+  return out;
+}
+
+function integrale(bin, W, H) {
+  const I = new Int32Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) { let s = 0;
+    for (let x = 0; x < W; x++) { s += bin[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } }
+  return I;
+}
+function somme(I, W, H, x0, y0, x1, y1) { // [x0,x1) × [y0,y1)
+  x0 = Math.max(0, Math.min(W, x0)); x1 = Math.max(0, Math.min(W, x1));
+  y0 = Math.max(0, Math.min(H, y0)); y1 = Math.max(0, Math.min(H, y1));
+  const L = W + 1; return I[y1 * L + x1] - I[y0 * L + x1] - I[y1 * L + x0] + I[y0 * L + x0];
+}
+
+/* ---------------------------------------------------------------- Maillage */
+function construireMaillage(alpha, W, H, cellule) {
+  const bin = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) bin[i] = alpha[i] > 64 ? 1 : 0;
+  const I = integrale(bin, W, H);
+  const cols = Math.ceil(W / cellule), rows = Math.ceil(H / cellule), r = Math.round(cellule * 0.3);
+  const dedans = new Uint8Array(cols * rows);
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+    const n = somme(I, W, H, cx * cellule - r, cy * cellule - r, (cx + 1) * cellule + r, (cy + 1) * cellule + r);
+    if (n >= 3) dedans[cy * cols + cx] = 1;
+  }
+  // composantes de cellules (4-connexité) : on écarte les miettes
+  const comp = new Int32Array(cols * rows).fill(-1), tailles = [];
+  for (let s = 0; s < cols * rows; s++) {
+    if (!dedans[s] || comp[s] >= 0) continue;
+    const id = tailles.length, pile = [s]; comp[s] = id; let n = 0;
+    while (pile.length) { const q = pile.pop(); n++; const qx = q % cols, qy = (q / cols) | 0;
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx = qx + dx, ny = qy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue; const k = ny * cols + nx;
+        if (dedans[k] && comp[k] < 0) { comp[k] = id; pile.push(k); } } }
+    tailles.push(n);
+  }
+  for (let s = 0; s < cols * rows; s++) if (dedans[s] && tailles[comp[s]] < 4) dedans[s] = 0;
+
+  const gw = cols + 1, vid = new Int32Array(gw * (rows + 1)).fill(-1);
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) if (dedans[cy * cols + cx])
+    for (const [dx, dy] of [[0,0],[1,0],[0,1],[1,1]]) vid[(cy + dy) * gw + cx + dx] = 0;
+  let n = 0; for (let g = 0; g < vid.length; g++) if (vid[g] === 0) vid[g] = n++;
+  const P = new Float64Array(n * 2), uv = new Float32Array(n * 2);
+  for (let g = 0; g < vid.length; g++) if (vid[g] >= 0) {
+    const x = (g % gw) * cellule, y = ((g / gw) | 0) * cellule, v = vid[g];
+    P[v*2] = x; P[v*2+1] = y; uv[v*2] = x / W; uv[v*2+1] = y / H;
+  }
+  const tris = [];
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) if (dedans[cy * cols + cx]) {
+    const a = vid[cy*gw+cx], b = vid[cy*gw+cx+1], c = vid[(cy+1)*gw+cx], d = vid[(cy+1)*gw+cx+1];
+    if ((cx + cy) & 1) tris.push(a, b, d, a, d, c); else tris.push(a, b, c, b, d, c);
+  }
+  // voisinages (format compressé)
+  const voisins = Array.from({ length: n }, () => new Set());
+  for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) {
+    const i = tris[t + k], j = tris[t + (k + 1) % 3]; voisins[i].add(j); voisins[j].add(i); }
+  const debut = new Int32Array(n + 1); for (let i = 0; i < n; i++) debut[i + 1] = debut[i] + voisins[i].size;
+  const adj = new Int32Array(debut[n]); for (let i = 0; i < n; i++) { let k = debut[i]; for (const j of voisins[i]) adj[k++] = j; }
+  const idxType = n > 65535 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+  if (n > 65535) gl.getExtension('OES_element_index_uint');
+  return { n, P, uv, tris: n > 65535 ? new Uint32Array(tris) : new Uint16Array(tris), debut, adj, cellule, idxType,
+    pos32: new Float32Array(n * 2) };
+}
+
+/* -------------------------------------------- ARAP (aussi rigide que possible) */
+class Arap {
+  constructor(m) { this.m = m; this.cs = new Float64Array(m.n * 2); this.LAMBDA = 1e4; this.EPS = 1e-3; this.pinVerts = []; this.factoriser(); }
+  definirEpingles(verts) { this.pinVerts = verts.slice(); this.factoriser(); }
+  factoriser() {
+    const { n, debut, adj } = this.m;
+    let b = 0; for (let i = 0; i < n; i++) for (let k = debut[i]; k < debut[i+1]; k++) b = Math.max(b, Math.abs(i - adj[k]));
+    this.b = b; const B = b + 1, L = new Float64Array(n * B); // L[i*B + (j - i + b)], j ∈ [i-b, i]
+    for (let i = 0; i < n; i++) {
+      L[i*B + b] = (debut[i+1] - debut[i]) + this.EPS;
+      for (let k = debut[i]; k < debut[i+1]; k++) { const j = adj[k]; if (j < i) L[i*B + (j - i + b)] = -1; }
+    }
+    for (const v of this.pinVerts) L[v*B + b] += this.LAMBDA;
+    // Cholesky en bande
+    for (let i = 0; i < n; i++) {
+      for (let j = Math.max(0, i - b); j <= i; j++) {
+        let s = L[i*B + (j - i + b)];
+        const k0 = Math.max(0, i - b);
+        for (let k = k0; k < j; k++) s -= L[i*B + (k - i + b)] * L[j*B + (k - j + b)];
+        if (i === j) L[i*B + b] = Math.sqrt(Math.max(s, 1e-12));
+        else L[i*B + (j - i + b)] = s / L[j*B + b];
+      }
+    }
+    this.L = L; this.rx = new Float64Array(n); this.ry = new Float64Array(n);
+  }
+  resoudreBande(r) {
+    const { L, b } = this, B = b + 1, n = r.length;
+    for (let i = 0; i < n; i++) { let s = r[i]; for (let k = Math.max(0, i - b); k < i; k++) s -= L[i*B + (k - i + b)] * r[k]; r[i] = s / L[i*B + b]; }
+    for (let i = n - 1; i >= 0; i--) { let s = r[i]; for (let k = i + 1; k <= Math.min(n - 1, i + b); k++) s -= L[k*B + (i - k + b)] * r[k]; r[i] = s / L[i*B + b]; }
+  }
+  // X : positions courantes (entrée = départ, sortie = solution) ; cibles : [[x,y]...] alignées sur pinVerts
+  resoudre(X, cibles, iterations) {
+    const { n, P, debut, adj } = this.m, cs = this.cs, rx = this.rx, ry = this.ry;
+    for (let it = 0; it < iterations; it++) {
+      // étape locale : meilleure rotation par sommet
+      for (let i = 0; i < n; i++) {
+        let a = 0, s = 0;
+        for (let k = debut[i]; k < debut[i+1]; k++) { const j = adj[k];
+          const ex = P[i*2] - P[j*2], ey = P[i*2+1] - P[j*2+1], fx = X[i*2] - X[j*2], fy = X[i*2+1] - X[j*2+1];
+          a += fx * ex + fy * ey; s += fy * ex - fx * ey; }
+        const th = Math.atan2(s, a); cs[i*2] = Math.cos(th); cs[i*2+1] = Math.sin(th);
+      }
+      // étape globale
+      for (let i = 0; i < n; i++) {
+        let bx = this.EPS * P[i*2], by = this.EPS * P[i*2+1];
+        const ci = cs[i*2], si = cs[i*2+1];
+        for (let k = debut[i]; k < debut[i+1]; k++) { const j = adj[k];
+          const c = .5 * (ci + cs[j*2]), s = .5 * (si + cs[j*2+1]);
+          const ex = P[i*2] - P[j*2], ey = P[i*2+1] - P[j*2+1];
+          bx += c * ex - s * ey; by += s * ex + c * ey; }
+        rx[i] = bx; ry[i] = by;
+      }
+      for (let p = 0; p < this.pinVerts.length; p++) { const v = this.pinVerts[p];
+        rx[v] += this.LAMBDA * cibles[p][0]; ry[v] += this.LAMBDA * cibles[p][1]; }
+      this.resoudreBande(rx); this.resoudreBande(ry);
+      for (let i = 0; i < n; i++) { X[i*2] = rx[i]; X[i*2+1] = ry[i]; }
+    }
+  }
+}
+
+/* --------------------------------------------- Préparation de l'animation */
+async function preparerAnimation() {
+  const cellule = Math.max(6, Math.round(Math.max(etat.W, etat.H) / +$('finesse').value));
+  const cleMaillage = etat.masqueVersion + ':' + cellule;
+  if (etat.mesh && etat.meshVersion === cleMaillage) { chargerTexture(tex.fond, etat.fondImage); fondEstOriginal = false; return true; }
+  $('attente').classList.add('visible');
+  await new Promise(r => setTimeout(r, 30));
+  const { W, H } = etat;
+  const md = etat.masque.getContext('2d').getImageData(0, 0, W, H).data;
+  const alpha = new Uint8Array(W * H); let total = 0;
+  for (let i = 0; i < W * H; i++) { alpha[i] = md[i*4+3]; if (alpha[i] > 64) total++; }
+  if (total < 50) { $('attente').classList.remove('visible'); message('Détoure d\'abord une forme (étape 2).'); return false; }
+  // forme (image + alpha du masque)
+  const src = etat.imageCanvas.getContext('2d').getImageData(0, 0, W, H);
+  const forme = new ImageData(W, H);
+  for (let i = 0; i < W * H; i++) { forme.data.set(src.data.subarray(i*4, i*4+3), i*4); forme.data[i*4+3] = alpha[i]; }
+  // fond : trou = masque dilaté de quelques pixels
+  const bin = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) bin[i] = alpha[i] > 8 ? 1 : 0;
+  const I = integrale(bin, W, H), R = Math.max(3, Math.round(Math.max(W, H) / 300)), trou = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) trou[y*W+x] = somme(I, W, H, x - R, y - R, x + R + 1, y + R + 1) > 0 ? 1 : 0;
+  const fond = reconstituerFond(src.data, trou, W, H);
+  chargerTexture(tex.forme, forme);
+  chargerTexture(tex.fond, fond); etat.fondImage = fond; fondEstOriginal = false;
+  // maillage + solveur
+  const m = construireMaillage(alpha, W, H, cellule);
+  etat.mesh = m; etat.meshVersion = cleMaillage;
+  etat.X = Float64Array.from(m.P);
+  etat.arap = new Arap(m);
+  etat.pins = []; etat.cibles = []; etat.cles = [];
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.uv); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.tris, gl.STATIC_DRAW);
+  nIndices = m.tris.length;
+  $('attente').classList.remove('visible');
+  console.log(`maillage : ${m.n} sommets, ${m.tris.length / 3} triangles, bande ${etat.arap.b}`);
+  return true;
+}
+
+/* ---------------------------------------------------- Poses et interpolation */
+const ease = u => u * u * (3 - 2 * u);
+function cr(p0, p1, p2, p3, u) {
+  const u2 = u * u, u3 = u2 * u;
+  return .5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
+}
+function ciblesAuTemps(t) {
+  const cles = etat.cles, D = etat.duree;
+  if (!cles.length) return etat.pins.map((p, k) => etat.cibles[k] || [etat.X[p.v*2], etat.X[p.v*2+1]]);
+  if (cles.length === 1) return etat.pins.map(p => cles[0].cibles.get(p.id).slice());
+  const n = cles.length;
+  let i1, i2, t1, t2;
+  if (etat.boucle) {
+    i1 = -1; for (let i = 0; i < n; i++) if (cles[i].t <= t) i1 = i;
+    if (i1 < 0) { i1 = n - 1; t1 = cles[i1].t - D; } else t1 = cles[i1].t;
+    i2 = (i1 + 1) % n; t2 = cles[i2].t + (i2 <= i1 ? D : 0);
+    if (t1 > t) { /* cas t avant la première clé */ }
+  } else {
+    if (t <= cles[0].t) return etat.pins.map(p => cles[0].cibles.get(p.id).slice());
+    if (t >= cles[n-1].t) return etat.pins.map(p => cles[n-1].cibles.get(p.id).slice());
+    i1 = 0; while (cles[i1 + 1].t <= t) i1++; i2 = i1 + 1; t1 = cles[i1].t; t2 = cles[i2].t;
+  }
+  let u = (t - t1) / Math.max(1e-6, t2 - t1); u = Math.min(1, Math.max(0, u));
+  const i0 = etat.boucle ? (i1 - 1 + n) % n : Math.max(0, i1 - 1);
+  const i3 = etat.boucle ? (i2 + 1) % n : Math.min(n - 1, i2 + 1);
+  return etat.pins.map(p => {
+    const a = cles[i1].cibles.get(p.id), b = cles[i2].cibles.get(p.id);
+    if (etat.interp === 'lineaire') return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+    if (etat.interp === 'douce') { const e = ease(u); return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e]; }
+    const z = cles[i0].cibles.get(p.id), d = cles[i3].cibles.get(p.id);
+    return [cr(z[0], a[0], b[0], d[0], u), cr(z[1], a[1], b[1], d[1], u)];
+  });
+}
+function appliquerTemps(iterations) {
+  if (!etat.mesh) return;
+  etat.cibles = ciblesAuTemps(etat.t);
+  if (etat.pins.length) etat.arap.resoudre(etat.X, etat.cibles, iterations);
+}
+function cleProche(t) {
+  const tol = 0.5 / 24;
+  return etat.cles.find(c => Math.abs(c.t - t) <= tol);
+}
+function enregistrerCle() {
+  const c = cleProche(etat.t) || (() => { const n = { t: etat.t, cibles: new Map(), X: null }; etat.cles.push(n); etat.cles.sort((a, b) => a.t - b.t); return n; })();
+  c.cibles = new Map(etat.pins.map((p, k) => [p.id, etat.cibles[k].slice()]));
+  c.X = Float64Array.from(etat.X);
+  majTimeline();
+}
+
+/* ----------------------------------------------------------------- Épingles */
+function epingleSous(x, y) {
+  const rayon = 26 * echelleEcran();
+  let best = -1, d2min = rayon * rayon;
+  etat.pins.forEach((p, k) => { const c = etat.cibles[k] || [etat.X[p.v*2], etat.X[p.v*2+1]];
+    const d2 = (c[0] - x) ** 2 + (c[1] - y) ** 2; if (d2 < d2min) { d2min = d2; best = k; } });
+  return best;
+}
+function sommetSous(x, y) {
+  const X = etat.X, lim = (etat.mesh.cellule * 1.2) ** 2; let best = -1, d2min = lim;
+  for (let v = 0; v < etat.mesh.n; v++) { const d2 = (X[v*2] - x) ** 2 + (X[v*2+1] - y) ** 2; if (d2 < d2min) { d2min = d2; best = v; } }
+  return best;
+}
+function ajouterEpingle(v) {
+  if (etat.pins.some(p => p.v === v)) return -1;
+  const id = etat.prochainId++;
+  etat.pins.push({ id, v });
+  etat.cibles.push([etat.X[v*2], etat.X[v*2+1]]);
+  for (const c of etat.cles) c.cibles.set(id, c.X ? [c.X[v*2], c.X[v*2+1]] : [etat.X[v*2], etat.X[v*2+1]]);
+  etat.arap.definirEpingles(etat.pins.map(p => p.v));
+  if (!etat.cles.length) { const t = etat.t; etat.t = 0; enregistrerCle(); etat.t = t; } // pose de repos à 0 s
+  return etat.pins.length - 1;
+}
+function retirerEpingle(k) {
+  const id = etat.pins[k].id;
+  etat.pins.splice(k, 1); etat.cibles.splice(k, 1);
+  for (const c of etat.cles) c.cibles.delete(id);
+  etat.arap.definirEpingles(etat.pins.map(p => p.v));
+  if (!etat.pins.length) { etat.cles = []; etat.X = Float64Array.from(etat.mesh.P); }
+  majTimeline();
+}
+
+/* ------------------------------------------------------------------- Rendu */
+function rendu() {
+  if (!etat.W) return;
+  const enAnim = etat.etape === 'animer' && etat.mesh;
+  if (etat.etape !== 'animer') chargerTextureSiBesoin();
+  dessinerGL(enAnim);
+  octx.clearRect(0, 0, etat.W, etat.H);
+  if (etat.export) return;
+  if (etat.etape === 'detour') dessinerDetour();
+  if (enAnim) dessinerEpingles();
+}
+let fondEstOriginal = true;
+function chargerTextureSiBesoin() { if (!fondEstOriginal) { chargerTexture(tex.fond, etat.imageCanvas); fondEstOriginal = true; } }
+
+function dessinerDetour() {
+  const { W, H } = etat;
+  octx.save();
+  octx.fillStyle = 'rgba(8,10,9,0.68)'; octx.fillRect(0, 0, W, H);
+  octx.globalCompositeOperation = 'destination-out'; octx.drawImage(etat.masque, 0, 0);
+  octx.restore();
+  if (etat.lasso && etat.lasso.length > 1) {
+    const e = echelleEcran();
+    octx.beginPath(); octx.moveTo(...etat.lasso[0]); for (const p of etat.lasso) octx.lineTo(...p);
+    octx.lineWidth = 2.5 * e; octx.setLineDash([8 * e, 6 * e]);
+    octx.strokeStyle = etat.modeLasso === 'ajouter' ? '#e0b44c' : '#d9705a'; octx.stroke(); octx.setLineDash([]);
+  }
+}
+function dessinerEpingles() {
+  const e = echelleEcran(), X = etat.X, m = etat.mesh;
+  if (etat.voirMaillage) {
+    octx.beginPath();
+    for (let t = 0; t < m.tris.length; t += 3) {
+      const a = m.tris[t], b = m.tris[t+1], c = m.tris[t+2];
+      octx.moveTo(X[a*2], X[a*2+1]); octx.lineTo(X[b*2], X[b*2+1]); octx.lineTo(X[c*2], X[c*2+1]); octx.closePath();
+    }
+    octx.lineWidth = 0.7 * e; octx.strokeStyle = 'rgba(95,179,161,0.55)'; octx.stroke();
+  }
+  etat.pins.forEach((p, k) => {
+    const [x, y] = etat.cibles[k] || [X[p.v*2], X[p.v*2+1]];
+    const actif = etat.glisse && etat.glisse.k === k;
+    octx.beginPath(); octx.arc(x, y, (actif ? 13 : 10) * e, 0, Math.PI * 2);
+    octx.fillStyle = actif ? 'rgba(224,180,76,0.95)' : 'rgba(224,180,76,0.75)'; octx.fill();
+    octx.lineWidth = 2.5 * e; octx.strokeStyle = '#1a1408'; octx.stroke();
+    octx.beginPath(); octx.arc(x, y, 3 * e, 0, Math.PI * 2); octx.fillStyle = '#1a1408'; octx.fill();
+  });
+}
+
+/* ------------------------------------------------------------- Interactions */
+ov.addEventListener('pointerdown', e => {
+  if (!etat.W || etat.export) return;
+  ov.setPointerCapture(e.pointerId);
+  const [x, y] = versCanvas(e);
+  if (etat.etape === 'detour') { etat.lasso = [[x, y]]; rendu(); return; }
+  if (etat.etape !== 'animer' || !etat.mesh) return;
+  if (etat.lecture) basculerLecture(false);
+  let k = epingleSous(x, y);
+  if (etat.outil === 'retirer') { if (k >= 0) { retirerEpingle(k); appliquerTemps(8); rendu(); } return; }
+  if (k < 0) {
+    const v = sommetSous(x, y); if (v < 0) return;
+    k = ajouterEpingle(v); if (k < 0) return;
+    majTimeline();
+  }
+  etat.glisse = { k, dx: etat.cibles[k][0] - x, dy: etat.cibles[k][1] - y, bouge: false };
+  rendu();
+});
+ov.addEventListener('pointermove', e => {
+  if (!etat.W) return;
+  const [x, y] = versCanvas(e);
+  if (etat.etape === 'detour' && etat.lasso) { etat.lasso.push([x, y]); rendu(); return; }
+  const g = etat.glisse; if (!g) return;
+  etat.cibles[g.k] = [x + g.dx, y + g.dy]; g.bouge = true;
+  etat.arap.resoudre(etat.X, etat.cibles, 6);
+  rendu();
+});
+function finPointeur() {
+  if (etat.etape === 'detour' && etat.lasso) {
+    if (etat.lasso.length > 2) {
+      const c = etat.masque.getContext('2d'); c.save();
+      c.globalCompositeOperation = etat.modeLasso === 'ajouter' ? 'source-over' : 'destination-out';
+      c.beginPath(); c.moveTo(...etat.lasso[0]); for (const p of etat.lasso) c.lineTo(...p); c.closePath();
+      c.fillStyle = '#fff'; c.fill(); c.restore(); etat.masqueVersion++;
+    }
+    etat.lasso = null; rendu(); return;
+  }
+  if (etat.glisse) {
+    if (etat.glisse.bouge) { etat.arap.resoudre(etat.X, etat.cibles, 10); enregistrerCle(); }
+    etat.glisse = null; rendu();
+  }
+}
+ov.addEventListener('pointerup', finPointeur);
+ov.addEventListener('pointercancel', finPointeur);
+
+/* ----------------------------------------------------------------- Timeline */
+const tr = $('temps-range');
+function majTimeline() {
+  tr.max = etat.duree; tr.value = etat.t;
+  const pct = t => (t / etat.duree * 100) + '%';
+  $('curseur').style.left = pct(etat.t);
+  $('cles').innerHTML = etat.cles.map(c => `<div class="cle" style="left:${pct(c.t)}"></div>`).join('');
+  $('temps').textContent = etat.t.toFixed(2).replace('.', ',') + ' s';
+  $('b-cle-suppr').disabled = !cleProche(etat.t);
+}
+tr.addEventListener('input', () => {
+  if (etat.lecture) basculerLecture(false);
+  etat.t = Math.min(etat.duree, Math.max(0, +tr.value)); appliquerTemps(10); majTimeline(); rendu();
+});
+$('duree').addEventListener('change', () => {
+  const ancien = etat.duree, nouveau = Math.min(20, Math.max(0.5, +$('duree').value || 2));
+  for (const c of etat.cles) c.t = c.t / ancien * nouveau; // on étire les poses avec la durée
+  etat.duree = nouveau; etat.t = Math.min(etat.t, nouveau); majTimeline();
+});
+$('interp').addEventListener('change', () => { etat.interp = $('interp').value; appliquerTemps(10); rendu(); });
+$('b-boucle').addEventListener('click', () => { etat.boucle = !etat.boucle; $('b-boucle').classList.toggle('on', etat.boucle); appliquerTemps(10); rendu(); });
+$('b-cle-suppr').addEventListener('click', () => {
+  const c = cleProche(etat.t); if (!c) return;
+  etat.cles.splice(etat.cles.indexOf(c), 1); appliquerTemps(10); majTimeline(); rendu();
+});
+$('b-repos').addEventListener('click', () => {
+  if (!etat.pins.length) return;
+  etat.X = Float64Array.from(etat.mesh.P);
+  etat.cibles = etat.pins.map(p => [etat.mesh.P[p.v*2], etat.mesh.P[p.v*2+1]]);
+  enregistrerCle(); rendu();
+});
+
+let dernier = 0;
+function boucleAnim(ts) {
+  if (!etat.lecture) return;
+  const dt = dernier ? Math.min(0.1, (ts - dernier) / 1000) : 0; dernier = ts;
+  etat.t += dt;
+  if (etat.t >= etat.duree) {
+    if (etat.export) { finExport(); return; }
+    if (etat.boucle) etat.t %= etat.duree; else { etat.t = etat.duree; basculerLecture(false); }
+  }
+  appliquerTemps(etat.export ? 8 : 5); majTimeline(); rendu();
+  requestAnimationFrame(boucleAnim);
+}
+function basculerLecture(on) {
+  etat.lecture = on; dernier = 0;
+  $('b-lecture').textContent = on ? '❚❚ Pause' : '▶ Lire';
+  if (on) { if (!etat.boucle && etat.t >= etat.duree) etat.t = 0; requestAnimationFrame(boucleAnim); }
+}
+$('b-lecture').addEventListener('click', () => basculerLecture(!etat.lecture));
+
+/* ------------------------------------------------------------------ Export */
+let enregistreur = null, morceaux = [];
+function typeVideo() {
+  for (const t of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'])
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+  return null;
+}
+$('b-export').addEventListener('click', () => {
+  if (!etat.pins.length || etat.cles.length < 2) { message('Crée au moins deux poses clés avant d\'exporter.'); return; }
+  const type = typeVideo(); if (!type) { message('L\'enregistrement vidéo n\'est pas pris en charge par ce navigateur.'); return; }
+  basculerLecture(false);
+  etat.t = 0; appliquerTemps(20);
+  // une boucle de « chauffe » pour que le solveur parte d'une pose stable
+  etat.export = true; morceaux = [];
+  enregistreur = new MediaRecorder(glCanvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 });
+  enregistreur.ondataavailable = ev => ev.data.size && morceaux.push(ev.data);
+  enregistreur.onstop = () => {
+    const blob = new Blob(morceaux, { type: type.split(';')[0] });
+    sauver('animation.' + (type.includes('mp4') ? 'mp4' : 'webm'), blob);
+  };
+  enregistreur.start();
+  $('attente').textContent = 'Enregistrement…'; $('attente').classList.add('visible');
+  $('attente').style.background = 'transparent'; $('attente').style.alignItems = 'flex-start';
+  basculerLecture(true);
+});
+function finExport() {
+  etat.lecture = false; etat.export = false; etat.t = 0;
+  $('b-lecture').textContent = '▶ Lire';
+  if (enregistreur) enregistreur.stop();
+  const a = $('attente'); a.classList.remove('visible'); a.textContent = 'Préparation…'; a.style.background = ''; a.style.alignItems = '';
+  appliquerTemps(10); majTimeline(); rendu();
+}
+
+/* --------------------------------------------------------- Étapes et boutons */
+async function allerA(etape) {
+  if (etape !== 'image' && !etat.W) return;
+  if (etape === 'animer') {
+    if (!(await preparerAnimation())) return;
+  } else if (etat.lecture) basculerLecture(false);
+  etat.etape = etape;
+  document.querySelectorAll('nav.etapes button').forEach(b => b.classList.toggle('actif', b.dataset.etape === etape));
+  for (const n of ['image', 'detour', 'animer']) $('outils-' + n).classList.toggle('visible', n === etape);
+  requestAnimationFrame(() => { ajusterCadre(); if (etape === 'animer') { appliquerTemps(10); majTimeline(); } rendu(); });
+}
+document.querySelectorAll('nav.etapes button').forEach(b => b.addEventListener('click', () => allerA(b.dataset.etape)));
+$('b-vers-detour').addEventListener('click', () => allerA('detour'));
+$('b-vers-animer').addEventListener('click', () => allerA('animer'));
+$('b-equus').addEventListener('click', async () => { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-masque.png'); allerA('detour'); });
+$('b-importer').addEventListener('click', () => $('fichier').click());
+$('fichier').addEventListener('change', async () => {
+  const f = $('fichier').files[0]; if (!f) return;
+  const url = URL.createObjectURL(f); await definirImage(await chargerImg(url), null); allerA('detour');
+});
+$('b-ajouter').addEventListener('click', () => { etat.modeLasso = 'ajouter'; $('b-ajouter').classList.add('on'); $('b-retirer').classList.remove('on'); });
+$('b-retirer').addEventListener('click', () => { etat.modeLasso = 'retirer'; $('b-retirer').classList.add('on'); $('b-ajouter').classList.remove('on'); });
+$('b-masque-auto').addEventListener('click', async () => { if (etat.masqueAuto) { await appliquerMasqueAuto(); rendu(); } });
+$('b-effacer').addEventListener('click', () => { etat.masque.getContext('2d').clearRect(0, 0, etat.W, etat.H); etat.masqueVersion++; rendu(); });
+$('b-outil-epingle').addEventListener('click', () => { etat.outil = 'epingle'; $('b-outil-epingle').classList.add('on'); $('b-outil-retirer').classList.remove('on'); });
+$('b-outil-retirer').addEventListener('click', () => { etat.outil = 'retirer'; $('b-outil-retirer').classList.add('on'); $('b-outil-epingle').classList.remove('on'); });
+$('b-maillage').addEventListener('click', () => { etat.voirMaillage = !etat.voirMaillage; $('b-maillage').classList.toggle('on', etat.voirMaillage); rendu(); });
+
+// démarrage : Equus Igneus chargé d'emblée
+(async () => {
+  try { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-masque.png'); } catch (e) { console.warn(e); }
+  allerA('image');
+})();
+</script>
+</body>
+</html>
