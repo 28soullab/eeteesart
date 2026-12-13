@@ -31,12 +31,18 @@
     };
   };
 
-  /* Sélecteur de format en « bulle » : bords ronds, reflet doux, légère ombre */
+  /* Sélecteur de format en verre liquide : translucide, reflet, bords ronds */
+  /* Sélecteur de format en verre liquide : translucide, reflet, bords ronds */
+  var BLEU = '#13284a', CREME = '#f5efe2';
   var bulle = function () {
-    return { 'font-size': '14px', color: ENCRE, 'border-radius': '999px', border: '1px solid rgba(176,125,26,0.35)',
-      'background-color': '#fffdf8', 'background-image': 'linear-gradient(180deg,#ffffff 0%,#f7efe0 100%)',
-      'box-shadow': 'inset 0 1px 2px rgba(255,255,255,0.95), 0 4px 12px rgba(176,125,26,0.14)',
-      'padding-left': '18px', 'padding-right': '36px', height: '44px' };
+    return { 'font-size': '14px', color: CREME, 'border-radius': '999px',
+      '-webkit-appearance': 'none', appearance: 'none',
+      border: '1px solid rgba(255,255,255,0.32)',
+      'background-color': 'rgba(255,255,255,0.10)',
+      'background-image': 'linear-gradient(180deg,rgba(255,255,255,0.22) 0%,rgba(255,255,255,0.04) 55%,rgba(242,207,107,0.10) 100%)',
+      'box-shadow': 'inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -1px 2px rgba(0,0,0,0.25), 0 6px 18px rgba(0,0,0,0.30)',
+      '-webkit-backdrop-filter': 'blur(14px) saturate(160%)', 'backdrop-filter': 'blur(14px) saturate(160%)',
+      'padding-left': '20px', 'padding-right': '40px', height: '46px', 'line-height': '46px' };
   };
 
   function optionsCommunes(t) {
@@ -76,15 +82,15 @@
       o.product = {
         contents: { img: true, title: true, price: true, options: true, button: true },
         styles: {
-          product: { 'text-align': 'center', 'background-color': 'rgba(255,255,255,0.72)', 'border-radius': '28px',
-            'padding': '18px 18px 22px', 'box-shadow': '0 10px 30px rgba(90,65,30,0.10), inset 0 1px 0 rgba(255,255,255,0.9)',
+          product: { 'text-align': 'center', 'background-color': BLEU, 'background-image': 'radial-gradient(120% 80% at 50% 0%,#1f3d6b 0%,#13284a 60%,#0d1d37 100%)', 'border-radius': '28px',
+            'padding': '18px 18px 22px', 'box-shadow': '0 14px 34px rgba(19,40,74,0.28), inset 0 1px 0 rgba(255,255,255,0.12)',
             'margin-bottom': '40px',
             '@media (min-width: 601px)': { 'max-width': 'calc(33.333% - 36px)', width: 'calc(33.333% - 36px)', 'margin-left': '36px', 'margin-bottom': '56px' } },
-          title: Object.assign({ 'font-size': '20px', color: ENCRE }, titrePolice),
-          price: Object.assign({ color: ENCRE, 'font-size': '15px' }, police),
+          title: Object.assign({ 'font-size': '20px', color: CREME }, titrePolice),
+          price: Object.assign({ color: '#f2cf6b', 'font-size': '15px' }, police),
           compareAt: police, unitPrice: police,
-          options: police, select: Object.assign(bulle(), police),
-          selectIcon: { fill: OR },
+          options: Object.assign({ color: CREME }, police), select: Object.assign(bulle(), police),
+          selectIcon: { fill: '#f2cf6b' },
           button: bouton(false),
           img: { 'border-radius': '18px' }
         },
@@ -115,7 +121,7 @@
         styles: {
           product: { 'text-align': 'center', 'max-width': '360px', 'margin-left': 'auto', 'margin-right': 'auto' },
           price: Object.assign({ color: '#f5efe2', 'font-size': '16px' }, police),
-          select: Object.assign({ 'font-size': '14px', color: '#f5efe2', 'background-color': 'rgba(255,255,255,.06)', 'border-color': 'rgba(242,207,107,.5)', 'border-radius': '999px', height: '44px', 'padding-left': '18px', 'box-shadow': 'inset 0 1px 0 rgba(255,255,255,.12), 0 4px 14px rgba(0,0,0,.25)' }, police),
+          select: Object.assign(bulle(), police),
           selectIcon: { fill: '#f2cf6b' },
           button: bouton(true)
         },
