@@ -31,6 +31,14 @@
     };
   };
 
+  /* Sélecteur de format en « bulle » : bords ronds, reflet doux, légère ombre */
+  var bulle = function () {
+    return { 'font-size': '14px', color: ENCRE, 'border-radius': '999px', border: '1px solid rgba(176,125,26,0.35)',
+      'background-color': '#fffdf8', 'background-image': 'linear-gradient(180deg,#ffffff 0%,#f7efe0 100%)',
+      'box-shadow': 'inset 0 1px 2px rgba(255,255,255,0.95), 0 4px 12px rgba(176,125,26,0.14)',
+      'padding-left': '18px', 'padding-right': '36px', height: '44px' };
+  };
+
   function optionsCommunes(t) {
     return {
       cart: {
@@ -68,18 +76,22 @@
       o.product = {
         contents: { img: true, title: true, price: true, options: true, button: true },
         styles: {
-          product: { 'text-align': 'center', '@media (min-width: 601px)': { 'max-width': 'calc(33.333% - 24px)', width: 'calc(33.333% - 24px)', 'margin-left': '24px', 'margin-bottom': '48px' } },
+          product: { 'text-align': 'center', 'background-color': 'rgba(255,255,255,0.72)', 'border-radius': '28px',
+            'padding': '18px 18px 22px', 'box-shadow': '0 10px 30px rgba(90,65,30,0.10), inset 0 1px 0 rgba(255,255,255,0.9)',
+            'margin-bottom': '40px',
+            '@media (min-width: 601px)': { 'max-width': 'calc(33.333% - 36px)', width: 'calc(33.333% - 36px)', 'margin-left': '36px', 'margin-bottom': '56px' } },
           title: Object.assign({ 'font-size': '20px', color: ENCRE }, titrePolice),
           price: Object.assign({ color: ENCRE, 'font-size': '15px' }, police),
           compareAt: police, unitPrice: police,
-          options: police, select: Object.assign({ 'font-size': '14px', color: ENCRE, 'border-radius': '10px' }, police),
+          options: police, select: Object.assign(bulle(), police),
+          selectIcon: { fill: OR },
           button: bouton(false),
-          img: { 'border-radius': '6px' }
+          img: { 'border-radius': '18px' }
         },
         text: { button: t.ajouter, outOfStock: t.epuise, unavailable: t.indispo }
       };
       o.productSet = {
-        styles: { products: { '@media (min-width: 601px)': { 'margin-left': '-24px' } }, paginationButton: bouton(false) },
+        styles: { products: { '@media (min-width: 601px)': { 'margin-left': '-36px' } }, paginationButton: bouton(false) },
         text: { nextPageButton: t.suite }
       };
       o.modalProduct = {
@@ -103,7 +115,7 @@
         styles: {
           product: { 'text-align': 'center', 'max-width': '360px', 'margin-left': 'auto', 'margin-right': 'auto' },
           price: Object.assign({ color: '#f5efe2', 'font-size': '16px' }, police),
-          select: Object.assign({ 'font-size': '14px', color: '#f5efe2', 'background-color': 'rgba(255,255,255,.06)', 'border-color': 'rgba(242,207,107,.5)', 'border-radius': '10px' }, police),
+          select: Object.assign({ 'font-size': '14px', color: '#f5efe2', 'background-color': 'rgba(255,255,255,.06)', 'border-color': 'rgba(242,207,107,.5)', 'border-radius': '999px', height: '44px', 'padding-left': '18px', 'box-shadow': 'inset 0 1px 0 rgba(255,255,255,.12), 0 4px 14px rgba(0,0,0,.25)' }, police),
           selectIcon: { fill: '#f2cf6b' },
           button: bouton(true)
         },
