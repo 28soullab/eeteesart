@@ -34,7 +34,6 @@
   /* Sélecteur de format en verre liquide : translucide, reflet, bords ronds */
   /* Sélecteur de format en verre liquide : translucide, reflet, bords ronds */
   var BLEU = '#13284a', CREME = '#f5efe2';
-  var PIERRE = 'https://eeteesart.com/images/pierre-bourgogne.jpg';
   /* Sélecteur de format en verre : sur la pierre (verre dépoli clair) ou sur fond sombre (fiche) */
   var bulle = function (sombre) {
     return { 'font-size': '14px', color: sombre ? CREME : ENCRE, 'border-radius': '999px',
@@ -90,11 +89,11 @@
       o.product = {
         contents: { img: true, title: true, price: true, options: true, button: true },
         styles: {
-          product: { 'text-align': 'center', 'background-color': '#dccbb0', 'background-image': 'url(' + PIERRE + ')', 'background-size': 'cover', 'background-position': 'center', 'border-radius': '28px',
+          product: { 'text-align': 'center', 'background-color': '#fffdf9', 'background-image': 'linear-gradient(180deg,#ffffff 0%,#f8f2e8 100%)', 'border-radius': '28px',
             'padding': '18px 18px 22px', 'box-shadow': '0 14px 34px rgba(60,40,15,0.22), inset 0 0 0 1px rgba(255,255,255,0.35)',
             'margin-bottom': '40px',
             '@media (min-width: 601px)': { 'max-width': 'calc(33.333% - 36px)', width: 'calc(33.333% - 36px)', 'margin-left': '36px', 'margin-bottom': '56px' } },
-          title: Object.assign({ 'font-size': '21px', color: ENCRE, 'text-shadow': '0 1px 0 rgba(255,255,255,0.6)' }, titrePolice),
+          title: Object.assign({ 'font-size': '21px', color: ENCRE, }, titrePolice),
           price: Object.assign({ color: '#6b4c10', 'font-size': '15px', 'font-weight': '500' }, police),
           compareAt: police, unitPrice: police,
           options: Object.assign({ color: ENCRE }, police), select: Object.assign(bulle(false), police),
