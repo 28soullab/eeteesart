@@ -210,6 +210,12 @@
   .fiche .edition{font-style:italic;max-width:32rem;margin-left:auto;margin-right:auto}
   .fiche .prix{font-size:1rem;letter-spacing:.08em;opacity:1;margin-top:.8rem;max-width:30rem;margin-left:auto;margin-right:auto}
   .fiche .bouton{margin-top:1rem;color:#f2cf6b;border-color:#f2cf6b}
+  .fiche{align-items:flex-start}
+  .fiche figure{margin-top:auto;margin-bottom:auto}
+  .fiche-tirage{margin:1.6rem auto 0;padding-top:1.2rem;border-top:1px solid rgba(242,207,107,.25);max-width:380px}
+  .fiche-tirage .tirage-titre{font-family:var(--sans);font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;color:#f2cf6b;opacity:1}
+  .fiche-tirage .tirage-note{font-size:.72rem;opacity:.6;margin-top:.4rem}
+  #fiche-boutique{min-height:120px}
   .fiche-fermer{position:fixed;top:.8rem;right:1rem;background:none;border:0;color:#fff;font-size:2.2rem;cursor:pointer;z-index:2}
   .fiche-nav{position:fixed;top:45%;background:none;border:0;color:#fff;font-size:2.6rem;opacity:.7;cursor:pointer;padding:1rem;z-index:2}
   .fiche-nav.prec{left:0}.fiche-nav.suiv{right:0}
@@ -394,7 +400,7 @@
   </div>
 </section>
 
-<p class="note-tirages"><a href="tirages.html" style="color:inherit"><span lang="fr">Tirages disponibles dès 55 CHF — voir les formats</span><span lang="en">Prints available from CHF 55 — see sizes</span></a></p>
+<p class="note-tirages"><a href="tirages.html" style="color:inherit"><span lang="fr">Tirages en édition limitée dès 75 € — voir les formats</span><span lang="en">Limited-edition prints from €75 — see sizes</span></a></p>
 <div class="mosaique" id="mosaique"></div>
 
 <p class="lien-expos"><a class="bouton" href="apparitions.html#expositions"><span lang="fr">Voir les expositions</span><span lang="en">See the exhibitions</span></a></p>
@@ -413,6 +419,11 @@
       <p id="fiche-edition" class="edition"></p>
       <p id="fiche-prix" class="prix"></p>
       <a id="fiche-achat" class="bouton dore" href="#"></a>
+      <div id="fiche-tirage" class="fiche-tirage">
+        <p class="tirage-titre"><span lang="fr">Tirages d’art · édition limitée</span><span lang="en">Fine art prints · limited edition</span></p>
+        <div id="fiche-boutique"></div>
+        <p class="tirage-note"><span lang="fr">Fine Art : 28 exemplaires numérotés et signés · Premium : 3 exemplaires ou pièce unique</span><span lang="en">Fine Art: 28 numbered, signed copies · Premium: 3 copies or a unique piece</span></p>
+      </div>
     </figcaption>
   </figure>
 </div>
@@ -2883,7 +2894,10 @@
 
   // ---- Galerie Peintures ----
   // Ordre d'affichage : la dernière œuvre de la liste apparaît en premier (les plus anciennes en bas)
-  const P=JSON.parse(document.getElementById('donnees-peintures').textContent).reverse();
+  const BRUT=JSON.parse(document.getElementById('donnees-peintures').textContent);
+  // identifiant boutique (handle Shopify) : nom du fichier sans le numéro, dédoublonné dans l'ordre de la liste
+  {const vus=new Set();BRUT.forEach(o=>{let h=o.fichier.replace(/\.[^.]+$/,'');h=h.replace(/^\d+[a-z]?-/,'')||h;while(vus.has(h))h+='-2';vus.add(h);o.handle=h})}
+  const P=BRUT.slice().reverse();
   const mos=document.getElementById('mosaique'), fiche=document.getElementById('fiche');
   const lang=()=>document.documentElement.lang==='en'?'en':'fr';
   let filtre='tout', visibles=[], courant=0;
@@ -2906,10 +2920,13 @@
     document.getElementById('fiche-titre').innerHTML=o.titre.replace(/\n/g,'<br>')+(o.sous_titre?`<small class="sous-titre">${o.sous_titre}</small>`:'');
     document.getElementById('fiche-infos').textContent=[o.annee,en?o.technique_en:o.technique_fr,o.format].filter(x=>x&&x!=='?').join(' · ');
     const ed=en?o.edition_en:o.edition_fr; const e=document.getElementById('fiche-edition'); e.textContent=ed||''; e.style.display=ed?'':'none';
-    document.getElementById('fiche-prix').textContent=o.vendu?(en?'Sold':'Vendue'):(o.tirage_seul?(en?'Prints on request — Fine Art Paper or Premium · Price by Size and Finish':'Tirages sur demande — Papiers Délicats ou Premium · Prix selon Format et Finition'):o.prix);
+    const original=!o.vendu&&!o.tirage_seul&&o.prix;
+    const px=document.getElementById('fiche-prix');
+    px.textContent=o.vendu?(en?'Original sold':'Original vendu'):(original?(en?'Original · ':'Original · ')+o.prix:'');px.style.display=px.textContent?'':'none';
     const a=document.getElementById('fiche-achat');
-    if(o.vendu){a.style.display='none'}else{a.style.display='';a.textContent=o.tirage_seul?(en?'Request a print':'Demander un tirage'):(en?'Acquire this work':'Acquérir cette œuvre');
-      a.href='mailto:eeteesart@gmail.com?subject='+encodeURIComponent((en?'Acquisition — ':'Acquisition — ')+o.titre.replace(/\n/g,' '));}
+    if(!original){a.style.display='none'}else{a.style.display='';a.textContent=en?'Acquire the original':'Acquérir l’original';
+      a.href='mailto:eeteesart@gmail.com?subject='+encodeURIComponent((en?'Original — ':'Original — ')+o.titre.replace(/\n/g,' '))+'&body='+encodeURIComponent((en?'Hello, I am interested in the original ':'Bonjour, je suis intéressé·e par l’original ')+'« '+o.titre.replace(/\n/g,' ')+' » ('+o.prix+').');}
+    if(window.EeteeShop)EeteeShop.produit(document.getElementById('fiche-boutique'),o.handle);
     fiche.classList.add('ouverte'); document.body.style.overflow='hidden';
   }
   function fermer(){fiche.classList.remove('ouverte');document.body.style.overflow=''}
@@ -2927,6 +2944,7 @@
   window.addEventListener('hashchange',()=>{const f=location.hash.slice(1);appliquerFiltre(['originaux','hybrides'].includes(f)?f:'tout')});
   const h=location.hash.slice(1); appliquerFiltre(['originaux','hybrides'].includes(h)?h:'tout');
 </script>
+<script src="boutique.js"></script>
 <script src="menu-plis.js"></script>
 </body>
 </html>
