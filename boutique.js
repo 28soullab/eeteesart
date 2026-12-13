@@ -12,9 +12,9 @@
   var T = function () {
     return en()
       ? { ajouter: 'Add to cart', epuise: 'Sold out', indispo: 'Unavailable', panier: 'Cart', total: 'Subtotal',
-          payer: 'Checkout', vide: 'Your cart is empty', note: 'Shipping calculated at checkout', suite: 'More prints' }
+          payer: 'Checkout', vide: 'Your cart is empty', note: 'Shipping calculated at checkout · For delivery before Christmas, order by 16 December', suite: 'More prints' }
       : { ajouter: 'Ajouter au panier', epuise: 'Épuisé', indispo: 'Indisponible', panier: 'Panier', total: 'Sous-total',
-          payer: 'Commander', vide: 'Votre panier est vide', note: 'Livraison calculée à l’étape suivante', suite: 'Plus de tirages' };
+          payer: 'Commander', vide: 'Votre panier est vide', note: 'Livraison calculée à l’étape suivante · Pour une livraison avant Noël, commandez avant le 16 décembre', suite: 'Plus de tirages' };
   };
 
   var OR = '#b07d1a', ENCRE = '#2b2117';
