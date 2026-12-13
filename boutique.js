@@ -119,26 +119,28 @@
     });
   }
 
-  function produit(noeud, handle) {
+  function produit(noeud, handle, clair) {
     noeud.innerHTML = '';
     var cible = document.createElement('div'); noeud.appendChild(cible);
+    var sombre = !clair;
     return charger().then(function (ui) {
       var t = T(), o = optionsCommunes(t);
       o.product = {
         contents: { img: false, title: false, price: true, options: true, button: true, description: false },
         styles: {
           product: { 'text-align': 'center', 'max-width': '360px', 'margin-left': 'auto', 'margin-right': 'auto' },
-          price: Object.assign({ color: '#f5efe2', 'font-size': '16px' }, police),
-          select: Object.assign(bulle(true), police),
-          selectIcon: { fill: '#f2cf6b' },
-          button: bouton(true)
+          price: Object.assign({ color: sombre ? '#f5efe2' : '#6b4c10', 'font-size': '16px' }, police),
+          select: Object.assign(bulle(sombre), police),
+          selectIcon: { fill: sombre ? '#f2cf6b' : OR },
+          button: bouton(sombre)
         },
         text: { button: t.ajouter, outOfStock: t.epuise, unavailable: t.indispo }
       };
-      o.option = { styles: { wrapper: sansCadre, select: Object.assign(bulle(true), police), selectIcon: { fill: '#f2cf6b' }, label: Object.assign({ color: CREME }, police) } };
+      o.option = { styles: { wrapper: sansCadre, select: Object.assign(bulle(sombre), police), selectIcon: { fill: sombre ? '#f2cf6b' : OR }, label: Object.assign({ color: sombre ? CREME : ENCRE }, police) } };
       ui.createComponent('product', { handle: handle, node: cible, moneyFormat: '%E2%82%AC%7B%7Bamount_with_comma_separator%7D%7D', options: o });
     });
   }
+
 
   /* Changer de langue recharge la page pour traduire le panier et les boutons */
   document.addEventListener('click', function (e) {

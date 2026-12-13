@@ -256,6 +256,7 @@
   .ornement{display:block;width:min(62vw,340px);height:auto;margin:1.4rem auto -1.1rem}
   .ornement.bas{transform:scaleY(-1);margin:-1.1rem auto 1.4rem}
   .entete-page h1.titre-collab{text-transform:uppercase;color:#5a417f!important;-webkit-text-stroke:1.2px #e07a2e;paint-order:stroke fill;letter-spacing:.08em!important;font-size:clamp(1.6rem,7.5vw,2.8rem)!important;font-weight:500!important}
+  .carte-cadeau{display:block;width:min(78vw,360px);height:auto;margin:0 auto 1.4rem;border-radius:24px;box-shadow:0 12px 30px rgba(60,40,15,.22)}
 </style>
 </head>
 <body>
@@ -343,6 +344,11 @@
   <div class="grille"><div class="l tete"><span><span lang="fr">Format</span><span lang="en">Size</span></span><span><span lang="fr">Édition /3</span><span lang="en">Edition /3</span></span><span><span lang="fr">Pièce unique</span><span lang="en">Unique</span></span></div><div class="l"><span>M · 60 cm</span><span>700 €</span><span>1 050 €</span></div><div class="l"><span>L · 90 cm</span><span>1 300 €</span><span>1 950 €</span></div></div>
   <p style="font-size:.85rem;opacity:.75;margin-top:1rem"><span lang="fr">Pour les peintures photographiées à l’atelier, les tirages sont limités au format M pour le moment, afin de garantir la qualité.</span><span lang="en">For paintings photographed in the studio, prints are limited to size M for now, to guarantee quality.</span></p>
   <span class="sep" aria-hidden="true">✦</span>
+  <p class="titre-caps" id="carte-cadeau"><span lang="fr">Faire Présent</span><span lang="en">Gift the Present</span></p>
+  <img class="carte-cadeau" src="images/carte-cadeau-faire-present.jpg" alt="Faire Présent — carte cadeau Eetee" loading="lazy" width="1200" height="1200">
+  <p><span lang="fr">Offrez une œuvre sans la choisir à la place de l’autre : une carte cadeau, envoyée par e-mail, valable sur tous les tirages.</span><span lang="en">Give an artwork without choosing it for them: a gift card, sent by email, valid on every print.</span></p>
+  <div id="boutique-carte-cadeau"></div>
+  <span class="sep" aria-hidden="true">✦</span>
   <p class="titre-caps" id="boutique"><span lang="fr">La boutique</span><span lang="en">The shop</span></p>
   <p><span lang="fr">Choisissez une œuvre et son format, ajoutez-la au panier : le paiement se fait sur la page sécurisée de Shopify.</span><span lang="en">Choose an artwork and its size, add it to your cart: payment is made on Shopify’s secure checkout.</span></p>
 </section>
@@ -389,7 +395,7 @@
   window.addEventListener('scroll',maj,{passive:true});maj();
 </script>
 <script src="boutique.js"></script>
-<script>EeteeShop.collection(document.getElementById('collection-tirages'));</script>
+<script>EeteeShop.collection(document.getElementById('collection-tirages'));EeteeShop.produit(document.getElementById('boutique-carte-cadeau'),'faire-present',true);</script>
 <script src="menu-plis.js"></script>
 </body>
 </html>
