@@ -89,21 +89,21 @@
       o.product = {
         contents: { img: true, title: true, price: true, options: true, button: true },
         styles: {
-          product: { 'text-align': 'center', 'background-color': '#3a3134', 'background-image': 'radial-gradient(120% 80% at 50% 0%,#4a3e42 0%,#3a3134 55%,#2c2527 100%)', 'border-radius': '28px',
-            'padding': '18px 18px 22px', 'box-shadow': '0 14px 34px rgba(44,37,39,0.30), inset 0 1px 0 rgba(255,255,255,0.08)',
+          product: { 'text-align': 'center', 'background-color': '#fffdf9', 'background-image': 'linear-gradient(180deg,#ffffff 0%,#f8f2e8 100%)', 'border-radius': '28px',
+            'padding': '18px 18px 22px', 'box-shadow': '0 14px 34px rgba(60,40,15,0.22), inset 0 0 0 1px rgba(255,255,255,0.35)',
             'margin-bottom': '40px',
             '@media (min-width: 601px)': { 'max-width': 'calc(33.333% - 36px)', width: 'calc(33.333% - 36px)', 'margin-left': '36px', 'margin-bottom': '56px' } },
-          title: Object.assign({ 'font-size': '21px', color: CREME }, titrePolice),
-          price: Object.assign({ color: '#f2cf6b', 'font-size': '15px' }, police),
+          title: Object.assign({ 'font-size': '21px', color: ENCRE, }, titrePolice),
+          price: Object.assign({ color: '#6b4c10', 'font-size': '15px', 'font-weight': '500' }, police),
           compareAt: police, unitPrice: police,
-          options: Object.assign({ color: CREME }, police), select: Object.assign(bulle(true), police),
-          selectIcon: { fill: '#f2cf6b' },
+          options: Object.assign({ color: ENCRE }, police), select: Object.assign(bulle(false), police),
+          selectIcon: { fill: OR },
           button: bouton(false),
-          img: { 'border-radius': '18px', 'box-shadow': '0 8px 22px rgba(0,0,0,0.35)' }
+          img: { 'border-radius': '18px', 'box-shadow': '0 8px 22px rgba(40,25,5,0.35)' }
         },
         text: { button: t.ajouter, outOfStock: t.epuise, unavailable: t.indispo }
       };
-      o.option = { styles: { wrapper: sansCadre, select: Object.assign(bulle(true), police), selectIcon: { fill: '#f2cf6b' }, label: Object.assign({ color: CREME }, police) } };
+      o.option = { styles: { wrapper: sansCadre, select: Object.assign(bulle(false), police), selectIcon: { fill: OR }, label: Object.assign({ color: ENCRE }, police) } };
       o.productSet = {
         styles: { products: { '@media (min-width: 601px)': { 'margin-left': '-36px' } }, paginationButton: bouton(false) },
         text: { nextPageButton: t.suite }
