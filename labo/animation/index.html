@@ -63,6 +63,9 @@
   #cles { position: absolute; inset: 0; pointer-events: none; }
   .cle { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; transform: rotate(45deg);
     background: var(--accent); border: 2px solid #1a1408; }
+  #gestes { position: absolute; inset: 0; pointer-events: none; }
+  .geste { position: absolute; top: 50%; height: 10px; margin-top: 6px; background: var(--accent2); opacity: .55; border-radius: 3px; }
+  button.rec { background: var(--danger); border-color: var(--danger); color: #fff; }
   #curseur { position: absolute; top: 4px; bottom: 4px; width: 2px; margin-left: -1px; background: var(--accent2); pointer-events: none; }
   #temps { font-variant-numeric: tabular-nums; min-width: 4.5rem; text-align: right; color: var(--doux); }
   input[type=file] { display: none; }
@@ -70,7 +73,7 @@
 </head>
 <body>
 <header>
-  <h1>Atelier mouvement<em>prototype · étape 1</em></h1>
+  <h1>Atelier mouvement<em>prototype · étapes 1 et 2</em></h1>
   <nav class="etapes">
     <button data-etape="image" class="actif">1 · Image</button>
     <button data-etape="detour">2 · Détourer</button>
@@ -94,6 +97,8 @@
     <button id="b-equus" class="principal">Equus Igneus</button>
     <button id="b-importer">Importer une image…</button>
     <input type="file" id="fichier" accept="image/*">
+    <button id="b-ouvrir">Ouvrir un projet…</button>
+    <input type="file" id="fichier-projet" accept=".json,application/json">
     <span class="sep"></span>
     <button id="b-vers-detour">Suivant : détourer →</button>
   </div>
@@ -121,9 +126,11 @@
 
   <!-- Étape 3 -->
   <div class="outils" id="outils-animer">
-    <p class="aide" id="aide-animer" style="width:100%">Touche la forme pour poser des <b>épingles</b> (tête, sabots, queue, crinière…). Puis déplace le curseur du temps et <b>glisse une épingle</b> : une pose clé ◆ est créée à cet instant. L'app calcule toutes les images entre les poses.</p>
+    <p class="aide" id="aide-animer" style="width:100%">Touche la forme pour poser des <b>épingles</b> (tête, sabots, croupe…). Déplace le curseur du temps et <b>glisse une épingle</b> : une pose clé ◆ est créée. Ou arme <b>● Geste</b> puis tiens une épingle : ton mouvement est enregistré pendant que le temps défile. L'<b>inertie</b> laisse la crinière et la queue suivre avec retard, loin des épingles.</p>
     <button id="b-outil-epingle" class="on">Épingler / glisser</button>
     <button id="b-outil-retirer">Retirer une épingle</button>
+    <button id="b-geste">● Geste</button>
+    <button id="b-gestes-effacer" class="danger">Effacer les gestes</button>
     <button id="b-maillage">Voir le maillage</button>
     <span class="sep"></span>
     <button id="b-cle-suppr" class="danger">Supprimer la pose ◆ ici</button>
@@ -138,11 +145,16 @@
     <label class="champ">Durée <input type="number" id="duree" min="0.5" max="20" step="0.5" value="2"> s</label>
     <button id="b-boucle" class="on">Boucle</button>
     <span class="sep"></span>
+    <label class="champ">Inertie <input type="range" id="souplesse" min="0" max="100" value="55"></label>
+    <label class="champ">Rebond <input type="range" id="rebond" min="0" max="100" value="45"></label>
+    <span class="sep"></span>
+    <button id="b-enregistrer">Enregistrer le projet</button>
     <button id="b-export" class="principal">Exporter la vidéo</button>
     <div id="timeline">
       <button id="b-lecture" class="principal" style="min-width:6.5rem">▶ Lire</button>
       <div id="piste">
         <div id="rail"></div>
+        <div id="gestes"></div>
         <div id="cles"></div>
         <div id="curseur"></div>
         <input type="range" id="temps-range" min="0" max="2" step="0.0416667" value="0">
@@ -155,11 +167,14 @@
 <script>
 'use strict';
 /* =========================================================================
-   Atelier mouvement — prototype étape 1
+   Atelier mouvement — prototype étapes 1 et 2
    - détourage (masque) + reconstitution du fond (push-pull)
    - maillage triangulé sur la forme
    - déformation « aussi rigide que possible » (ARAP, Sorkine & Alexa 2007)
    - poses clés sur les épingles + interpolation (Catmull-Rom / ease / linéaire)
+   - inertie : ressorts amortis, plus souples loin des épingles (mouvement secondaire)
+   - gestes enregistrés au doigt pendant la lecture, lissés sans décalage
+   - projet enregistrable / ouvrable (JSON avec images intégrées)
    - rendu WebGL, export vidéo via MediaRecorder
    ========================================================================= */
 
@@ -172,8 +187,8 @@ let telechargements = null;
 if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { telechargements = d; }).catch(() => {});
 async function sauver(nom, blob) {
   if (telechargements) {
-    try { await telechargements.save({ filename: nom, data: blob }); message('Vidéo enregistrée.'); }
-    catch (e) { message(e && e.code === 'declined' ? 'Enregistrement annulé.' : 'Impossible d\'enregistrer la vidéo ici.'); }
+    try { await telechargements.save({ filename: nom, data: blob }); message(nom.endsWith('.json') ? 'Projet enregistré.' : 'Vidéo enregistrée.'); }
+    catch (e) { message(e && e.code === 'declined' ? 'Enregistrement annulé.' : 'Impossible d\'enregistrer le fichier ici.'); }
     return;
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; a.click();
@@ -199,6 +214,12 @@ const etat = {
   lecture: false, export: false,
   outil: 'epingle', voirMaillage: false,
   glisse: null, prochainId: 1,
+  // étape 2 : mouvement secondaire et gestes
+  Y: null, V: null,      // positions affichées (avec inertie) et vitesses
+  liberte: null,         // 0 près des épingles → 1 loin d'elles
+  souplesse: 0.55, rebond: 0.45, repos: true,
+  pistes: new Map(),     // id d'épingle -> {t0, t1, pts: [[t,x,y]...]}
+  gesteArme: false, enregistrement: null,
 };
 
 /* ------------------------------------------------------------------ WebGL */
@@ -245,7 +266,7 @@ function dessinerGL(avecForme) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   if (!avecForme || !etat.mesh) return;
   // forme déformée
-  const X = etat.X, p32 = etat.mesh.pos32;
+  const X = sommetsAffiches(), p32 = etat.mesh.pos32;
   for (let i = 0; i < X.length; i++) p32[i] = X[i];
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos); gl.bufferData(gl.ARRAY_BUFFER, p32, gl.DYNAMIC_DRAW);
   attribut(loc.pos, buf.pos, 2); attribut(loc.uv, buf.uv, 2);
@@ -517,6 +538,8 @@ async function preparerAnimation() {
   const m = construireMaillage(alpha, W, H, cellule);
   etat.mesh = m; etat.meshVersion = cleMaillage;
   etat.X = Float64Array.from(m.P);
+  etat.Y = Float64Array.from(m.P); etat.V = new Float64Array(m.n * 2); etat.liberte = new Float32Array(m.n).fill(1);
+  etat.pistes = new Map();
   etat.arap = new Arap(m);
   etat.pins = []; etat.cibles = []; etat.cles = [];
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.uv); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
@@ -534,6 +557,24 @@ function cr(p0, p1, p2, p3, u) {
   return .5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
 }
 function ciblesAuTemps(t) {
+  const base = ciblesDesCles(t);
+  if (!etat.pistes.size) return base;
+  return etat.pins.map((p, k) => {
+    const g = etat.pistes.get(p.id); if (!g || t < g.t0 || t > g.t1) return base[k];
+    const q = echantillonPiste(g, t);
+    const fondu = 0.12, w = Math.min(1, (t - g.t0) / fondu + (g.t0 <= 0.001 ? 1 : 0), (g.t1 - t) / fondu + (g.t1 >= etat.duree - 0.001 ? 1 : 0));
+    return [base[k][0] + (q[0] - base[k][0]) * w, base[k][1] + (q[1] - base[k][1]) * w];
+  });
+}
+function echantillonPiste(g, t) {
+  const pts = g.pts; let lo = 0, hi = pts.length - 1;
+  if (t <= pts[0][0]) return [pts[0][1], pts[0][2]];
+  if (t >= pts[hi][0]) return [pts[hi][1], pts[hi][2]];
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] <= t) lo = mid; else hi = mid; }
+  const a = pts[lo], b = pts[hi], u = (t - a[0]) / Math.max(1e-6, b[0] - a[0]);
+  return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+}
+function ciblesDesCles(t) {
   const cles = etat.cles, D = etat.duree;
   if (!cles.length) return etat.pins.map((p, k) => etat.cibles[k] || [etat.X[p.v*2], etat.X[p.v*2+1]]);
   if (cles.length === 1) return etat.pins.map(p => cles[0].cibles.get(p.id).slice());
@@ -576,6 +617,38 @@ function enregistrerCle() {
   majTimeline();
 }
 
+/* ------------------------------------------- Mouvement secondaire (inertie) */
+// Chaque sommet affiché (Y) suit sa position calculée (X) comme au bout d'un ressort amorti.
+// Près des épingles le ressort est raide ; loin d'elles (bout de queue, mèches) il est souple :
+// la matière traîne, dépasse un peu, puis revient.
+function calculerLiberte() {
+  const m = etat.mesh, n = m.n, dist = new Int32Array(n).fill(-1), file = [];
+  for (const p of etat.pins) { dist[p.v] = 0; file.push(p.v); }
+  for (let q = 0; q < file.length; q++) { const i = file[q];
+    for (let k = m.debut[i]; k < m.debut[i+1]; k++) { const j = m.adj[k]; if (dist[j] < 0) { dist[j] = dist[i] + 1; file.push(j); } } }
+  let max = 1; for (let i = 0; i < n; i++) if (dist[i] > max) max = dist[i];
+  const ref = Math.max(4, max * 0.6);
+  for (let i = 0; i < n; i++) etat.liberte[i] = dist[i] < 0 ? 1 : Math.min(1, dist[i] / ref);
+}
+function sommetsAffiches() { return etat.souplesse > 0.01 && etat.Y ? etat.Y : etat.X; }
+function caleAffichage() { if (etat.Y) { etat.Y.set(etat.X); etat.V.fill(0); etat.repos = true; } }
+function pasPhysique(dt) {
+  if (!etat.Y) return;
+  if (etat.souplesse <= 0.01) { caleAffichage(); return; }
+  const X = etat.X, Y = etat.Y, V = etat.V, L = etat.liberte, n = etat.mesh.n;
+  const wMin = 28 - 23 * etat.souplesse, wMax = 70, zeta = 1 - 0.85 * etat.rebond;
+  const nb = Math.max(1, Math.ceil(dt / (1 / 240))), h = dt / nb;
+  let agite = 0;
+  for (let s = 0; s < nb; s++) for (let i = 0; i < n; i++) {
+    const f = L[i] * L[i] * (3 - 2 * L[i]);
+    const w = wMax + (wMin - wMax) * f, k = w * w, c = 2 * zeta * w;
+    for (let a = 0; a < 2; a++) { const q = i * 2 + a;
+      V[q] += (k * (X[q] - Y[q]) - c * V[q]) * h; Y[q] += V[q] * h; }
+  }
+  for (let q = 0; q < 2 * n; q++) agite = Math.max(agite, Math.abs(V[q]), Math.abs(X[q] - Y[q]) * 20);
+  etat.repos = agite < 4;
+}
+
 /* ----------------------------------------------------------------- Épingles */
 function epingleSous(x, y) {
   const rayon = 26 * echelleEcran();
@@ -595,7 +668,7 @@ function ajouterEpingle(v) {
   etat.pins.push({ id, v });
   etat.cibles.push([etat.X[v*2], etat.X[v*2+1]]);
   for (const c of etat.cles) c.cibles.set(id, c.X ? [c.X[v*2], c.X[v*2+1]] : [etat.X[v*2], etat.X[v*2+1]]);
-  etat.arap.definirEpingles(etat.pins.map(p => p.v));
+  etat.arap.definirEpingles(etat.pins.map(p => p.v)); calculerLiberte();
   if (!etat.cles.length) { const t = etat.t; etat.t = 0; enregistrerCle(); etat.t = t; } // pose de repos à 0 s
   return etat.pins.length - 1;
 }
@@ -603,8 +676,9 @@ function retirerEpingle(k) {
   const id = etat.pins[k].id;
   etat.pins.splice(k, 1); etat.cibles.splice(k, 1);
   for (const c of etat.cles) c.cibles.delete(id);
-  etat.arap.definirEpingles(etat.pins.map(p => p.v));
-  if (!etat.pins.length) { etat.cles = []; etat.X = Float64Array.from(etat.mesh.P); }
+  etat.pistes.delete(id);
+  etat.arap.definirEpingles(etat.pins.map(p => p.v)); calculerLiberte();
+  if (!etat.pins.length) { etat.cles = []; etat.X = Float64Array.from(etat.mesh.P); caleAffichage(); }
   majTimeline();
 }
 
@@ -636,7 +710,7 @@ function dessinerDetour() {
   }
 }
 function dessinerEpingles() {
-  const e = echelleEcran(), X = etat.X, m = etat.mesh;
+  const e = echelleEcran(), X = sommetsAffiches(), m = etat.mesh;
   if (etat.voirMaillage) {
     octx.beginPath();
     for (let t = 0; t < m.tris.length; t += 3) {
@@ -648,8 +722,9 @@ function dessinerEpingles() {
   etat.pins.forEach((p, k) => {
     const [x, y] = etat.cibles[k] || [X[p.v*2], X[p.v*2+1]];
     const actif = etat.glisse && etat.glisse.k === k;
+    if (etat.pistes.has(p.id)) { octx.beginPath(); octx.arc(x, y, 16 * e, 0, Math.PI * 2); octx.lineWidth = 2 * e; octx.strokeStyle = 'rgba(95,179,161,0.9)'; octx.stroke(); }
     octx.beginPath(); octx.arc(x, y, (actif ? 13 : 10) * e, 0, Math.PI * 2);
-    octx.fillStyle = actif ? 'rgba(224,180,76,0.95)' : 'rgba(224,180,76,0.75)'; octx.fill();
+    octx.fillStyle = etat.enregistrement && actif ? 'rgba(217,112,90,0.95)' : actif ? 'rgba(224,180,76,0.95)' : 'rgba(224,180,76,0.75)'; octx.fill();
     octx.lineWidth = 2.5 * e; octx.strokeStyle = '#1a1408'; octx.stroke();
     octx.beginPath(); octx.arc(x, y, 3 * e, 0, Math.PI * 2); octx.fillStyle = '#1a1408'; octx.fill();
   });
@@ -667,16 +742,17 @@ ov.addEventListener('pointerdown', e => {
     rendu(); return;
   }
   if (etat.etape !== 'animer' || !etat.mesh) return;
-  if (etat.lecture) basculerLecture(false);
+  if (etat.lecture && !etat.gesteArme) basculerLecture(false);
   let k = epingleSous(x, y);
-  if (etat.outil === 'retirer') { if (k >= 0) { retirerEpingle(k); appliquerTemps(8); rendu(); } return; }
+  if (etat.outil === 'retirer') { if (k >= 0) { retirerEpingle(k); appliquerTemps(8); demanderImage(); } return; }
   if (k < 0) {
     const v = sommetSous(x, y); if (v < 0) return;
     k = ajouterEpingle(v); if (k < 0) return;
     majTimeline();
   }
-  etat.glisse = { k, dx: etat.cibles[k][0] - x, dy: etat.cibles[k][1] - y, bouge: false };
-  rendu();
+  etat.glisse = { k, dx: etat.cibles[k][0] - x, dy: etat.cibles[k][1] - y, bouge: false, x: etat.cibles[k][0], y: etat.cibles[k][1] };
+  if (etat.gesteArme) demarrerGeste(k);
+  demanderImage();
 });
 ov.addEventListener('pointermove', e => {
   if (!etat.W) return;
@@ -684,9 +760,9 @@ ov.addEventListener('pointermove', e => {
   if (etat.etape === 'detour' && etat.lasso) { etat.lasso.push([x, y]); rendu(); return; }
   if (etat.etape === 'detour' && etat.trait) { peindre(x, y); rendu(); return; }
   const g = etat.glisse; if (!g) return;
-  etat.cibles[g.k] = [x + g.dx, y + g.dy]; g.bouge = true;
-  etat.arap.resoudre(etat.X, etat.cibles, 6);
-  rendu();
+  g.x = x + g.dx; g.y = y + g.dy; g.bouge = true;
+  if (!etat.lecture) { etat.cibles[g.k] = [g.x, g.y]; etat.arap.resoudre(etat.X, etat.cibles, 6); }
+  demanderImage();
 });
 function peindre(x, y) {
   const c = etat.masque.getContext('2d'), [x0, y0] = etat.trait;
@@ -707,8 +783,10 @@ function finPointeur() {
     etat.lasso = null; rendu(); return;
   }
   if (etat.glisse) {
-    if (etat.glisse.bouge) { etat.arap.resoudre(etat.X, etat.cibles, 10); enregistrerCle(); }
-    etat.glisse = null; rendu();
+    if (etat.enregistrement) terminerGeste();
+    else if (etat.glisse.geste) appliquerTemps(10);
+    else if (etat.glisse.bouge) { etat.arap.resoudre(etat.X, etat.cibles, 10); enregistrerCle(); }
+    etat.glisse = null; demanderImage();
   }
 }
 ov.addEventListener('pointerup', finPointeur);
@@ -721,48 +799,94 @@ function majTimeline() {
   const pct = t => (t / etat.duree * 100) + '%';
   $('curseur').style.left = pct(etat.t);
   $('cles').innerHTML = etat.cles.map(c => `<div class="cle" style="left:${pct(c.t)}"></div>`).join('');
+  $('gestes').innerHTML = [...etat.pistes.values()].map(g => `<div class="geste" style="left:${pct(g.t0)};width:${(g.t1 - g.t0) / etat.duree * 100}%"></div>`).join('');
   $('temps').textContent = etat.t.toFixed(2).replace('.', ',') + ' s';
   $('b-cle-suppr').disabled = !cleProche(etat.t);
 }
 tr.addEventListener('input', () => {
   if (etat.lecture) basculerLecture(false);
-  etat.t = Math.min(etat.duree, Math.max(0, +tr.value)); appliquerTemps(10); majTimeline(); rendu();
+  etat.t = Math.min(etat.duree, Math.max(0, +tr.value)); appliquerTemps(10); caleAffichage(); majTimeline(); rendu();
 });
 $('duree').addEventListener('change', () => {
   const ancien = etat.duree, nouveau = Math.min(20, Math.max(0.5, +$('duree').value || 2));
   for (const c of etat.cles) c.t = c.t / ancien * nouveau; // on étire les poses avec la durée
+  for (const g of etat.pistes.values()) { const f = nouveau / ancien; g.t0 *= f; g.t1 *= f; for (const q of g.pts) q[0] *= f; }
   etat.duree = nouveau; etat.t = Math.min(etat.t, nouveau); majTimeline();
 });
-$('interp').addEventListener('change', () => { etat.interp = $('interp').value; appliquerTemps(10); rendu(); });
-$('b-boucle').addEventListener('click', () => { etat.boucle = !etat.boucle; $('b-boucle').classList.toggle('on', etat.boucle); appliquerTemps(10); rendu(); });
+$('interp').addEventListener('change', () => { etat.interp = $('interp').value; appliquerTemps(10); demanderImage(); });
+$('b-boucle').addEventListener('click', () => { etat.boucle = !etat.boucle; $('b-boucle').classList.toggle('on', etat.boucle); appliquerTemps(10); demanderImage(); });
 $('b-cle-suppr').addEventListener('click', () => {
   const c = cleProche(etat.t); if (!c) return;
-  etat.cles.splice(etat.cles.indexOf(c), 1); appliquerTemps(10); majTimeline(); rendu();
+  etat.cles.splice(etat.cles.indexOf(c), 1); appliquerTemps(10); majTimeline(); demanderImage();
 });
 $('b-repos').addEventListener('click', () => {
   if (!etat.pins.length) return;
   etat.X = Float64Array.from(etat.mesh.P);
   etat.cibles = etat.pins.map(p => [etat.mesh.P[p.v*2], etat.mesh.P[p.v*2+1]]);
-  enregistrerCle(); rendu();
+  enregistrerCle(); demanderImage();
 });
 
-let dernier = 0;
-function boucleAnim(ts) {
-  if (!etat.lecture) return;
-  const dt = dernier ? Math.min(0.1, (ts - dernier) / 1000) : 0; dernier = ts;
-  etat.t += dt;
-  if (etat.t >= etat.duree) {
-    if (etat.export) { finExport(); return; }
-    if (etat.boucle) etat.t %= etat.duree; else { etat.t = etat.duree; basculerLecture(false); }
+// Une seule boucle : lecture, glisser, gestes enregistrés et inertie y passent.
+let dernier = 0, tickPrevu = false;
+function demanderImage() { if (!tickPrevu) { tickPrevu = true; requestAnimationFrame(tick); } }
+function tick(ts) {
+  tickPrevu = false;
+  const dt = dernier ? Math.min(0.05, (ts - dernier) / 1000) : 1 / 60; dernier = ts;
+  if (etat.lecture) {
+    etat.t += dt;
+    if (etat.t >= etat.duree) {
+      if (etat.export) { finExport(); return; }
+      if (etat.enregistrement) { etat.t = etat.duree; terminerGeste(); basculerLecture(false); }
+      else if (etat.boucle) etat.t %= etat.duree; else { etat.t = etat.duree; basculerLecture(false); }
+    }
+    etat.cibles = ciblesAuTemps(etat.t);
+    const g = etat.glisse;
+    if (g && etat.lecture) {
+      etat.cibles[g.k] = [g.x, g.y];
+      if (etat.enregistrement) etat.enregistrement.pts.push([etat.t, g.x, g.y]);
+    }
+    if (etat.pins.length) etat.arap.resoudre(etat.X, etat.cibles, etat.export ? 8 : 5);
+    majTimeline();
   }
-  appliquerTemps(etat.export ? 8 : 5); majTimeline(); rendu();
-  requestAnimationFrame(boucleAnim);
+  pasPhysique(dt);
+  rendu();
+  if (etat.lecture || etat.glisse || (!etat.repos && etat.souplesse > 0.01)) demanderImage(); else dernier = 0;
 }
 function basculerLecture(on) {
-  etat.lecture = on; dernier = 0;
+  etat.lecture = on;
   $('b-lecture').textContent = on ? '❚❚ Pause' : '▶ Lire';
-  if (on) { if (!etat.boucle && etat.t >= etat.duree) etat.t = 0; requestAnimationFrame(boucleAnim); }
+  if (on) { if (!etat.boucle && etat.t >= etat.duree) etat.t = 0; demanderImage(); }
 }
+
+/* ------------------------------------------------------- Gestes enregistrés */
+function demarrerGeste(k) {
+  if (etat.t >= etat.duree - 0.05) etat.t = 0;
+  const g = etat.glisse; g.geste = true;
+  etat.enregistrement = { id: etat.pins[k].id, t0: etat.t, pts: [[etat.t, g.x, g.y]] };
+  basculerLecture(true);
+}
+function terminerGeste() {
+  const r = etat.enregistrement; etat.enregistrement = null;
+  if (!r || r.pts.length < 4) return;
+  // lissage aller-retour (sans décalage) pour garder l'intention sans le tremblement
+  const pts = r.pts, a = 0.35;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i < pts.length; i++) for (let c = 1; c < 3; c++) pts[i][c] = pts[i-1][c] + a * (pts[i][c] - pts[i-1][c]);
+    for (let i = pts.length - 2; i >= 0; i--) for (let c = 1; c < 3; c++) pts[i][c] = pts[i+1][c] + a * (pts[i][c] - pts[i+1][c]);
+  }
+  etat.pistes.set(r.id, { t0: pts[0][0], t1: pts[pts.length - 1][0], pts });
+  basculerGeste(false); basculerLecture(false);
+  message('Geste enregistré sur cette épingle (bande turquoise). Lis l\'animation pour le voir.');
+  majTimeline();
+}
+function basculerGeste(on) { etat.gesteArme = on; $('b-geste').classList.toggle('rec', on); }
+$('b-geste').addEventListener('click', () => {
+  basculerGeste(!etat.gesteArme);
+  if (etat.gesteArme) message('Geste armé : tiens une épingle et bouge-la, le temps défile pendant que tu bouges.');
+});
+$('b-gestes-effacer').addEventListener('click', () => { etat.pistes.clear(); appliquerTemps(10); majTimeline(); demanderImage(); });
+$('souplesse').addEventListener('input', () => { etat.souplesse = +$('souplesse').value / 100; if (etat.souplesse <= 0.01) caleAffichage(); demanderImage(); });
+$('rebond').addEventListener('input', () => { etat.rebond = +$('rebond').value / 100; });
 $('b-lecture').addEventListener('click', () => basculerLecture(!etat.lecture));
 
 /* ------------------------------------------------------------------ Export */
@@ -773,12 +897,16 @@ function typeVideo() {
   return null;
 }
 $('b-export').addEventListener('click', () => {
-  if (!etat.pins.length || etat.cles.length < 2) { message('Crée au moins deux poses clés avant d\'exporter.'); return; }
+  if (!etat.pins.length || (etat.cles.length < 2 && !etat.pistes.size)) { message('Crée au moins deux poses clés ou un geste avant d\'exporter.'); return; }
   const type = typeVideo(); if (!type) { message('L\'enregistrement vidéo n\'est pas pris en charge par ce navigateur.'); return; }
   basculerLecture(false);
-  etat.t = 0; appliquerTemps(20);
-  // une boucle de « chauffe » pour que le solveur parte d'une pose stable
-  etat.export = true; morceaux = [];
+  etat.t = 0; appliquerTemps(20); caleAffichage();
+  // une boucle de « chauffe » hors écran : l'inertie entre dans la vidéo déjà en mouvement
+  if (etat.boucle && etat.souplesse > 0.01) {
+    for (let t = 0; t < etat.duree; t += 1 / 60) { etat.cibles = ciblesAuTemps(t); etat.arap.resoudre(etat.X, etat.cibles, 4); pasPhysique(1 / 60); }
+    etat.cibles = ciblesAuTemps(0); etat.arap.resoudre(etat.X, etat.cibles, 6);
+  }
+  etat.export = true; morceaux = []; dernier = 0;
   enregistreur = new MediaRecorder(glCanvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 });
   enregistreur.ondataavailable = ev => ev.data.size && morceaux.push(ev.data);
   enregistreur.onstop = () => {
@@ -795,7 +923,60 @@ function finExport() {
   $('b-lecture').textContent = '▶ Lire';
   if (enregistreur) enregistreur.stop();
   const a = $('attente'); a.classList.remove('visible'); a.textContent = 'Préparation…'; a.style.background = ''; a.style.alignItems = '';
-  appliquerTemps(10); majTimeline(); rendu();
+  appliquerTemps(10); caleAffichage(); majTimeline(); rendu();
+}
+
+/* ------------------------------------------------------ Projet : enregistrer */
+function versDataURL(c, type) { return c.toDataURL(type || 'image/png', 0.92); }
+$('b-enregistrer').addEventListener('click', () => {
+  if (!etat.mesh) return;
+  const P = etat.mesh.P;
+  const projet = {
+    format: 'atelier-mouvement', version: 1, W: etat.W, H: etat.H,
+    image: versDataURL(etat.imageCanvas, 'image/jpeg'),
+    calque: etat.calque ? versDataURL(etat.calque) : null,
+    masque: versDataURL(etat.masque),
+    finesse: +$('finesse').value, duree: etat.duree, boucle: etat.boucle, interp: etat.interp,
+    souplesse: etat.souplesse, rebond: etat.rebond,
+    pins: etat.pins.map(p => ({ id: p.id, x: P[p.v*2], y: P[p.v*2+1] })),
+    cles: etat.cles.map(c => ({ t: c.t, cibles: [...c.cibles].map(([id, q]) => [id, q[0], q[1]]) })),
+    pistes: [...etat.pistes].map(([id, g]) => ({ id, t0: g.t0, t1: g.t1, pts: g.pts.map(q => q.map(v => Math.round(v * 1000) / 1000)) })),
+  };
+  sauver('projet-animation.json', new Blob([JSON.stringify(projet)], { type: 'application/json' }));
+});
+$('b-ouvrir').addEventListener('click', () => $('fichier-projet').click());
+$('fichier-projet').addEventListener('change', async () => {
+  const f = $('fichier-projet').files[0]; $('fichier-projet').value = ''; if (!f) return;
+  let pr; try { pr = JSON.parse(await f.text()); } catch (e) { message('Ce fichier n\'est pas un projet lisible.'); return; }
+  if (pr.format !== 'atelier-mouvement') { message('Ce fichier n\'est pas un projet de l\'atelier mouvement.'); return; }
+  await ouvrirProjet(pr);
+});
+async function ouvrirProjet(pr) {
+  await definirImage(await chargerImg(pr.image), null);
+  if (pr.calque) { appliquerCalque(await chargerImg(pr.calque), true); $('b-calque-origine').style.display = ''; }
+  const mc = etat.masque.getContext('2d'); mc.clearRect(0, 0, etat.W, etat.H); mc.drawImage(await chargerImg(pr.masque), 0, 0, etat.W, etat.H);
+  etat.masqueVersion++; etat.historique = [];
+  $('finesse').value = pr.finesse; etat.duree = pr.duree; $('duree').value = pr.duree;
+  etat.boucle = pr.boucle; $('b-boucle').classList.toggle('on', etat.boucle);
+  etat.interp = pr.interp; $('interp').value = pr.interp;
+  etat.souplesse = pr.souplesse; $('souplesse').value = Math.round(pr.souplesse * 100);
+  etat.rebond = pr.rebond; $('rebond').value = Math.round(pr.rebond * 100);
+  await allerA('animer');
+  const m = etat.mesh, P = m.P;
+  for (const q of pr.pins) {
+    let best = 0, d2 = Infinity;
+    for (let v = 0; v < m.n; v++) { const d = (P[v*2] - q.x) ** 2 + (P[v*2+1] - q.y) ** 2; if (d < d2) { d2 = d; best = v; } }
+    etat.pins.push({ id: q.id, v: best });
+  }
+  etat.prochainId = Math.max(1, ...pr.pins.map(q => q.id + 1));
+  etat.arap.definirEpingles(etat.pins.map(p => p.v)); calculerLiberte();
+  etat.cles = pr.cles.map(c => ({ t: c.t, cibles: new Map(c.cibles.map(([id, x, y]) => [id, [x, y]])), X: null }));
+  for (const c of etat.cles) {   // on recalcule la forme de chaque pose
+    const X = Float64Array.from(P); etat.arap.resoudre(X, etat.pins.map(p => c.cibles.get(p.id)), 30); c.X = X;
+  }
+  etat.pistes = new Map(pr.pistes.map(g => [g.id, { t0: g.t0, t1: g.t1, pts: g.pts }]));
+  etat.t = 0; appliquerTemps(20); caleAffichage(); majTimeline(); rendu();
+  message('Projet ouvert.');
 }
 
 /* --------------------------------------------------------- Étapes et boutons */
@@ -807,7 +988,7 @@ async function allerA(etape) {
   etat.etape = etape;
   document.querySelectorAll('nav.etapes button').forEach(b => b.classList.toggle('actif', b.dataset.etape === etape));
   for (const n of ['image', 'detour', 'animer']) $('outils-' + n).classList.toggle('visible', n === etape);
-  requestAnimationFrame(() => { ajusterCadre(); if (etape === 'animer') { appliquerTemps(10); majTimeline(); } rendu(); });
+  requestAnimationFrame(() => { ajusterCadre(); if (etape === 'animer') { appliquerTemps(10); caleAffichage(); majTimeline(); } rendu(); });
 }
 document.querySelectorAll('nav.etapes button').forEach(b => b.addEventListener('click', () => allerA(b.dataset.etape)));
 $('b-vers-detour').addEventListener('click', () => allerA('detour'));
