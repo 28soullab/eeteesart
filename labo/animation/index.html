@@ -889,7 +889,14 @@ $('b-geste').addEventListener('click', () => {
 $('b-gestes-effacer').addEventListener('click', () => { etat.pistes.clear(); appliquerTemps(10); majTimeline(); demanderImage(); });
 $('souplesse').addEventListener('input', () => { etat.souplesse = +$('souplesse').value / 100; if (etat.souplesse <= 0.01) caleAffichage(); demanderImage(); });
 $('rebond').addEventListener('input', () => { etat.rebond = +$('rebond').value / 100; });
-$('b-lecture').addEventListener('click', () => basculerLecture(!etat.lecture));
+$('b-lecture').addEventListener('click', () => {
+  if (!etat.lecture && (!etat.pins.length || (etat.cles.length < 2 && !etat.pistes.size))) {
+    message(etat.pins.length ? 'Pour que ça bouge : avance le curseur du temps et glisse une épingle (2e pose ◆), ou enregistre un ● Geste.'
+                             : 'Pour que ça bouge : touche la forme pour poser des épingles, puis crée une 2e pose ◆ ou un ● Geste.');
+    return;
+  }
+  basculerLecture(!etat.lecture);
+});
 
 /* ------------------------------------------------------------------ Export */
 let enregistreur = null, morceaux = [];
