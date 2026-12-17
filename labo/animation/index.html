@@ -29,6 +29,7 @@
   header h1 em { color: var(--doux); font-weight: 400; font-size: 1rem; margin-left: .4rem; }
   nav.etapes { display: flex; gap: .4rem; margin-left: auto; }
   nav.etapes button { background: none; border: 1px solid var(--ligne); color: var(--doux); }
+  a.vers-matiere { color: var(--accent2); text-decoration: none; border: 1px solid var(--accent2); border-radius: 999px; padding: .5rem 1rem; font-weight: 400; font-size: .95rem; display: inline-flex; align-items: center; margin-right: .6rem; }
   nav.etapes button.actif { border-color: var(--accent); color: var(--accent); }
   button, select, input[type=number] {
     font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau);
@@ -75,6 +76,7 @@
 <header>
   <h1>Atelier mouvement<em>prototype · étapes 1 et 2</em></h1>
   <nav class="etapes">
+    <a href="matiere.html" class="vers-matiere">Mode matière →</a>
     <button data-etape="image" class="actif">1 · Image</button>
     <button data-etape="detour">2 · Détourer</button>
     <button data-etape="animer">3 · Animer</button>

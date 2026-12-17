@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Atelier mouvement — matière</title>
+<meta name="claude:search" content="Mode matière d'un atelier d'animation pour peintures abstraites : l'image est analysée en strates de couleur et de texture, et chaque strate coule le long de ses propres lignes, change doucement de teinte et s'irise, sur une respiration commune. On règle chaque strate au doigt et on exporte une boucle vidéo. Proche d'un cinémagraphe ou d'une peinture vivante.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --fond: #0f1412; --panneau: #171e1b; --ligne: #2c3833; --texte: #e8e4da; --doux: #9aa59f; --accent: #e0b44c; --accent2: #5fb3a1; --danger: #d9705a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+    font-family: 'Jost', system-ui, sans-serif; font-weight: 300; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; border-bottom: 1px solid var(--ligne); flex-wrap: wrap; }
+  header h1 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.45rem; margin: 0; }
+  header h1 em { color: var(--doux); font-weight: 400; font-size: 1rem; margin-left: .4rem; }
+  header nav { margin-left: auto; display: flex; gap: .4rem; }
+  header nav a { color: var(--doux); text-decoration: none; border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; font-weight: 400; font-size: .95rem; }
+  header nav a.actif { color: var(--accent); border-color: var(--accent); }
+  button, select, input[type=number] { font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau);
+    border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; cursor: pointer; min-height: 40px; }
+  input[type=number] { width: 4.5rem; border-radius: 8px; padding: .4rem .5rem; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+  button.principal { border-color: var(--accent); color: var(--accent); }
+  #scene { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: .6rem; }
+  #cadre { position: relative; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #cadre canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { touch-action: none; }
+  #attente { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(15,20,18,.75); font-family: 'Cormorant Garamond', serif; font-size: 1.4rem; font-style: italic; text-align: center; padding: 1rem; }
+  #attente.visible { display: flex; }
+  #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #2a332f; color: var(--texte);
+    border: 1px solid var(--accent); border-radius: 12px; padding: .7rem 1.1rem; display: none; z-index: 10; max-width: 90vw; }
+  #toast.visible { display: block; }
+  footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); display: grid; gap: .55rem; }
+  .rang { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .2rem; }
+  .aide { color: var(--doux); font-size: .88rem; margin: 0; line-height: 1.4; }
+  label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
+  input[type=range] { accent-color: var(--accent); width: 110px; }
+  #strates { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .strate { display: inline-flex; align-items: center; gap: .45rem; padding: .35rem .8rem .35rem .4rem; }
+  .strate i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); display: inline-block; }
+  .strate.on { border-color: var(--accent); background: #2a2616; color: var(--texte); }
+  .strate.fige i { outline: 2px dashed var(--doux); outline-offset: 2px; }
+  #reglages-strate { display: none; }
+  #reglages-strate.visible { display: flex; }
+  #nom-strate { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-style: italic; color: var(--accent); min-width: 6rem; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Atelier mouvement<em>matière · prototype</em></h1>
+  <nav><a href="index.html">Forme</a><a href="matiere.html" class="actif">Matière</a></nav>
+</header>
+
+<div id="scene">
+  <div id="cadre">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+    <div id="attente">Lecture de la matière…</div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<footer>
+  <p class="aide">L'image est lue en <b>strates</b> de couleur et de texture. Chacune coule le long de <b>ses propres lignes</b>, dérive dans <b>sa propre palette</b> et s'irise, sur une respiration commune. Touche une strate (dans l'image ou ci-dessous) pour la régler.</p>
+  <div class="rang">
+    <button id="b-lecture" class="principal" style="min-width:6.5rem">❚❚ Pause</button>
+    <label class="champ">Strates <input type="range" id="nb-strates" min="3" max="9" value="6"></label>
+    <button id="b-analyser">Relire la matière</button>
+    <span class="sep"></span>
+    <label class="champ">Ampleur <input type="range" id="ampleur" min="0" max="100" value="45"></label>
+    <label class="champ">Tempo <input type="range" id="tempo" min="1" max="6" value="2"></label>
+    <label class="champ">Couleur <input type="range" id="couleur" min="0" max="100" value="45"></label>
+    <label class="champ">Irisation <input type="range" id="irisation" min="0" max="100" value="40"></label>
+    <label class="champ">Boucle <input type="number" id="duree" min="2" max="30" step="1" value="8"> s</label>
+    <span class="sep"></span>
+    <button id="b-courants">Voir les courants</button>
+    <button id="b-cheval" class="on">Forme immobile</button>
+    <button id="b-importer">Importer une peinture…</button>
+    <input type="file" id="fichier" accept="image/*">
+    <button id="b-calque">Calque à garder immobile…</button>
+    <input type="file" id="fichier-calque" accept="image/png,image/*">
+    <button id="b-export" class="principal">Exporter la boucle</button>
+  </div>
+  <div id="strates"></div>
+  <div class="rang" id="reglages-strate">
+    <span id="nom-strate"></span>
+    <label class="champ">Vitesse <input type="range" id="s-vitesse" min="0" max="200" value="100"></label>
+    <label class="champ">Couleur <input type="range" id="s-couleur" min="0" max="200" value="100"></label>
+    <label class="champ">Irisation <input type="range" id="s-irisation" min="0" max="200" value="100"></label>
+    <button id="s-inverser">↺ Inverser le courant</button>
+    <button id="s-figer">Figer</button>
+    <button id="s-defaut">Réglages d'origine</button>
+  </div>
+</footer>
+
+<script>
+'use strict';
+/* =========================================================================
+   Atelier mouvement — mode matière
+   1. Lecture : la peinture est découpée en strates (couleurs proches en Lab,
+      lissées dans l'espace). Le tenseur de structure donne, en chaque point,
+      la direction des lignes de la matière et leur netteté (cohérence).
+   2. Chaque strate reçoit des réglages tirés de sa propre esthétique :
+      vitesse (lignes nettes → coule davantage, grain fin → plus vif),
+      irisation (strates aux teintes variées), sens du courant (orientation dominante).
+   3. Rendu (WebGL) : « flow map » à deux phases — la peinture glisse le long
+      du champ de courant sans s'étirer, et boucle sans couture. Dérive de teinte
+      et irisation par rotation dans l'espace YIQ, sur des rythmes liés (1 et 2 cycles).
+   ========================================================================= */
+const $ = id => document.getElementById(id);
+const MAX_COTE = 1600, ANA = 640;   // résolution de rendu / d'analyse
+let minuterieToast = 0;
+function message(txt) { const t = $('toast'); t.textContent = txt; t.classList.add('visible');
+  clearTimeout(minuterieToast); minuterieToast = setTimeout(() => t.classList.remove('visible'), 4500); }
+let telechargements = null;
+if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { telechargements = d; }).catch(() => {});
+async function sauver(nom, blob) {
+  if (telechargements) {
+    try { await telechargements.save({ filename: nom, data: blob }); message('Vidéo enregistrée.'); }
+    catch (e) { message(e && e.code === 'declined' ? 'Enregistrement annulé.' : 'Impossible d\'enregistrer le fichier ici.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+const etat = {
+  W: 0, H: 0, Wa: 0, Ha: 0,
+  image: null, calque: null, fond: null,
+  labels: null, tan: null, coh: null, strates: [], choisie: -1,
+  t0: 0, pause: false, duree: 8, export: false, voirCourants: false, cheval: true,
+};
+
+/* ------------------------------------------------------------------ WebGL */
+const glCanvas = $('gl'), ov = $('ov'), octx = ov.getContext('2d');
+const gl = glCanvas.getContext('webgl', { premultipliedAlpha: true, alpha: false, preserveDrawingBuffer: true });
+const VS = `attribute vec2 aPos; varying vec2 vUV;
+void main(){ vUV = vec2(aPos.x, aPos.y); gl_Position = vec4(aPos.x * 2.0 - 1.0, 1.0 - aPos.y * 2.0, 0.0, 1.0); }`;
+const FS = `precision highp float;
+varying vec2 vUV;
+uniform sampler2D uFond, uFlux, uP2, uForme;
+uniform float uT, uCycles, uAmp, uCol, uIrid, uMode;
+const float TAU = 6.2831853;
+vec3 versYIQ(vec3 c){ return vec3(dot(c, vec3(.299,.587,.114)), dot(c, vec3(.596,-.274,-.322)), dot(c, vec3(.211,-.523,.312))); }
+vec3 versRGB(vec3 y){ return vec3(y.x + .956*y.y + .621*y.z, y.x - .272*y.y - .647*y.z, y.x - 1.106*y.y + 1.703*y.z); }
+void main(){
+  if (uMode > 0.5) { gl_FragColor = texture2D(uForme, vUV); return; }
+  vec4 f = texture2D(uFlux, vUV);
+  vec4 p = texture2D(uP2, vUV);
+  vec2 F = (f.rg * 2.0 - 1.0) * uAmp;
+  float ph = uT * uCycles + p.r;
+  float p0 = fract(ph), p1 = fract(ph + 0.5);
+  float w = abs(p0 * 2.0 - 1.0);
+  vec3 c0 = texture2D(uFond, vUV - F * (p0 - 0.5)).rgb;
+  vec3 c1 = texture2D(uFond, vUV - F * (p1 - 0.5)).rgb;
+  vec3 c = mix(c0, c1, w);
+  vec3 y = versYIQ(c);
+  float osc = mix(sin(TAU * (uT + p.g)), sin(TAU * (2.0 * uT + p.g)), p.b);
+  float ang = uCol * f.b * 0.55 * osc + uIrid * f.a * 1.4 * sin(TAU * uT + y.x * 11.0 + p.g * 6.0);
+  float ca = cos(ang), sa = sin(ang);
+  y.yz = vec2(ca * y.y - sa * y.z, sa * y.y + ca * y.z) * (1.0 + 0.12 * uIrid * f.a * sin(TAU * 2.0 * uT + y.x * 7.0));
+  gl_FragColor = vec4(clamp(versRGB(y), 0.0, 1.0), 1.0);
+}`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const U = n => gl.getUniformLocation(prog, n);
+const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode') };
+const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture() };
+[['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3]].forEach(([n, i]) => gl.uniform1i(U(n), i));
+const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 0,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 2, gl.FLOAT, false, 0, 0);
+
+function chargerTexture(t, unite, source, premult) {
+  gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!premult);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+/* ---------------------------------------------------------- Outils d'image */
+function chargerImg(url) { return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; }); }
+function toile(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function flouBoite(src, w, h, r, canaux) {   // flou boîte séparable, en place, plusieurs canaux entrelacés
+  const tmp = new Float32Array(src.length), n = canaux;
+  for (let y = 0; y < h; y++) for (let c = 0; c < n; c++) {
+    let s = 0; const row = y * w;
+    for (let x = -r; x <= r; x++) s += src[(row + Math.min(w - 1, Math.max(0, x))) * n + c];
+    for (let x = 0; x < w; x++) { tmp[(row + x) * n + c] = s / (2 * r + 1);
+      s += src[(row + Math.min(w - 1, x + r + 1)) * n + c] - src[(row + Math.max(0, x - r)) * n + c]; }
+  }
+  for (let x = 0; x < w; x++) for (let c = 0; c < n; c++) {
+    let s = 0;
+    for (let y = -r; y <= r; y++) s += tmp[(Math.min(h - 1, Math.max(0, y)) * w + x) * n + c];
+    for (let y = 0; y < h; y++) { src[(y * w + x) * n + c] = s / (2 * r + 1);
+      s += tmp[(Math.min(h - 1, y + r + 1) * w + x) * n + c] - tmp[(Math.max(0, y - r) * w + x) * n + c]; }
+  }
+}
+function flouGauss(src, w, h, r, canaux) { for (let i = 0; i < 3; i++) flouBoite(src, w, h, r, canaux); }
+
+// reconstitution du fond sous la forme immobile (push-pull)
+function reconstituer(rgba, trou, W, H) {
+  const niv = []; let w = W, h = H;
+  let c = new Float32Array(w * h * 3), p = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { const ok = trou[i] ? 0 : 1; p[i] = ok; for (let k = 0; k < 3; k++) c[i*3+k] = rgba[i*4+k] * ok; }
+  niv.push({ w, h, c, p });
+  while (w > 1 || h > 1) {
+    const w2 = Math.ceil(w / 2), h2 = Math.ceil(h / 2), c2 = new Float32Array(w2 * h2 * 3), p2 = new Float32Array(w2 * h2);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, j = (y >> 1) * w2 + (x >> 1);
+      p2[j] += p[i]; for (let k = 0; k < 3; k++) c2[j*3+k] += c[i*3+k]; }
+    for (let j = 0; j < w2 * h2; j++) { const s = p2[j]; if (s > 0) { const f = Math.min(s, 1) / s; for (let k = 0; k < 3; k++) c2[j*3+k] *= f; p2[j] = Math.min(s, 1); } }
+    w = w2; h = h2; c = c2; p = p2; niv.push({ w, h, c, p });
+  }
+  for (let n = niv.length - 2; n >= 0; n--) {
+    const L = niv[n], G = niv[n + 1];
+    for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+      const i = y * L.w + x, a = L.p[i]; if (a >= 1) continue;
+      const gx = Math.min(Math.max((x + .5) / 2 - .5, 0), G.w - 1), gy = Math.min(Math.max((y + .5) / 2 - .5, 0), G.h - 1);
+      const x0 = Math.floor(gx), y0 = Math.floor(gy), x1 = Math.min(x0 + 1, G.w - 1), y1 = Math.min(y0 + 1, G.h - 1), fx = gx - x0, fy = gy - y0;
+      for (let k = 0; k < 3; k++) {
+        const v = q => G.p[q] > 0 ? G.c[q*3+k] / G.p[q] : 0;
+        L.c[i*3+k] += (1 - a) * ((v(y0*G.w+x0) * (1-fx) + v(y0*G.w+x1) * fx) * (1-fy) + (v(y1*G.w+x0) * (1-fx) + v(y1*G.w+x1) * fx) * fy);
+      }
+      L.p[i] = 1;
+    }
+  }
+  const out = new ImageData(W, H);
+  for (let i = 0; i < W * H; i++) { for (let k = 0; k < 3; k++) out.data[i*4+k] = niv[0].c[i*3+k]; out.data[i*4+3] = 255; }
+  return out;
+}
+
+function versLab(r, g, b) {
+  const f = v => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; };
+  const R = f(r), G = f(g), B = f(b);
+  let x = (R * .4124 + G * .3576 + B * .1805) / .95047, y = R * .2126 + G * .7152 + B * .0722, z = (R * .0193 + G * .1192 + B * .9505) / 1.08883;
+  const h = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  x = h(x); y = h(y); z = h(z);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/* ------------------------------------------------------- Chargement */
+async function definirPeinture(img, calqueImg) {
+  const k = Math.min(1, MAX_COTE / Math.max(img.naturalWidth, img.naturalHeight));
+  etat.W = Math.round(img.naturalWidth * k); etat.H = Math.round(img.naturalHeight * k);
+  const ka = ANA / Math.max(etat.W, etat.H); etat.Wa = Math.round(etat.W * ka); etat.Ha = Math.round(etat.H * ka);
+  for (const c of [glCanvas, ov]) { c.width = etat.W; c.height = etat.H; }
+  etat.image = toile(etat.W, etat.H); etat.image.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H);
+  etat.calque = null;
+  if (calqueImg) { etat.calque = toile(etat.W, etat.H); etat.calque.getContext('2d').drawImage(calqueImg, 0, 0, etat.W, etat.H); }
+  $('b-cheval').style.display = etat.calque ? '' : 'none';
+  ajusterCadre();
+  await analyser();
+}
+
+/* ------------------------------------------------------- Lecture de la matière */
+async function analyser() {
+  $('attente').classList.add('visible'); await new Promise(r => setTimeout(r, 30));
+  const { W, H, Wa, Ha } = etat, K = +$('nb-strates').value;
+  // 1. fond : on retire la forme immobile et on reconstitue dessous
+  const src = etat.image.getContext('2d').getImageData(0, 0, W, H);
+  let fond = src;
+  const masque = new Uint8Array(W * H);
+  if (etat.calque) {
+    const a = etat.calque.getContext('2d').getImageData(0, 0, W, H).data;
+    const bin = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) bin[i] = a[i*4+3] > 8 ? 1 : 0;
+    const R = 4, I = new Int32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let s = 0; for (let x = 0; x < W; x++) { s += bin[y*W+x]; I[(y+1)*(W+1)+x+1] = I[y*(W+1)+x+1] + s; } }
+    const S = (x0, y0, x1, y1) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1); return I[y1*(W+1)+x1] - I[y0*(W+1)+x1] - I[y1*(W+1)+x0] + I[y0*(W+1)+x0]; };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) masque[y*W+x] = S(x - R, y - R, x + R + 1, y + R + 1) > 0 ? 1 : 0;
+    fond = reconstituer(src.data, masque, W, H);
+    chargerTexture(tex.forme, 3, etat.calque, true);
+  }
+  etat.fond = fond;
+  chargerTexture(tex.fond, 0, fond, false);
+  // 2. réduction pour l'analyse
+  const pc = toile(W, H); pc.getContext('2d').putImageData(fond, 0, 0);
+  const ac = toile(Wa, Ha), ax = ac.getContext('2d'); ax.drawImage(pc, 0, 0, Wa, Ha);
+  const d = ax.getImageData(0, 0, Wa, Ha).data, N = Wa * Ha;
+  const exclu = new Uint8Array(N);
+  if (etat.calque) { const mc = toile(Wa, Ha), mx = mc.getContext('2d'); mx.drawImage(etat.calque, 0, 0, Wa, Ha);
+    const m = mx.getImageData(0, 0, Wa, Ha).data; for (let i = 0; i < N; i++) exclu[i] = m[i*4+3] > 160 ? 1 : 0; }
+  // 3. couleurs en Lab, légèrement floutées (on regroupe des zones, pas des pixels isolés)
+  const lab = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { const l = versLab(d[i*4], d[i*4+1], d[i*4+2]); lab[i*3] = l[0]; lab[i*3+1] = l[1]; lab[i*3+2] = l[2]; }
+  const labF = Float32Array.from(lab); flouGauss(labF, Wa, Ha, 2, 3);
+  // k-moyennes (k-means++) sur un échantillon
+  const ech = []; for (let i = 0; i < N; i += 7) if (!exclu[i]) ech.push(i);
+  const centres = [];
+  let graine = 12345; const alea = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
+  centres.push(Array.from(labF.subarray(ech[0] * 3, ech[0] * 3 + 3)));
+  const dist2 = (i, c) => (labF[i*3] - c[0]) ** 2 + (labF[i*3+1] - c[1]) ** 2 + (labF[i*3+2] - c[2]) ** 2;
+  while (centres.length < K) {
+    const ds = ech.map(i => Math.min(...centres.map(c => dist2(i, c)))), tot = ds.reduce((a, b) => a + b, 0);
+    let r = alea() * tot, j = 0; while (r > ds[j] && j < ds.length - 1) r -= ds[j++];
+    centres.push(Array.from(labF.subarray(ech[j] * 3, ech[j] * 3 + 3)));
+  }
+  for (let it = 0; it < 14; it++) {
+    const som = centres.map(() => [0, 0, 0, 0]);
+    for (const i of ech) { let b = 0, bd = Infinity; centres.forEach((c, k) => { const dd = dist2(i, c); if (dd < bd) { bd = dd; b = k; } });
+      som[b][0] += labF[i*3]; som[b][1] += labF[i*3+1]; som[b][2] += labF[i*3+2]; som[b][3]++; }
+    som.forEach((s, k) => { if (s[3]) centres[k] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+  }
+  centres.sort((a, b) => a[0] - b[0]);   // de la plus sombre à la plus claire
+  let lab8 = new Int8Array(N);
+  for (let i = 0; i < N; i++) { if (exclu[i]) { lab8[i] = -1; continue; }
+    let b = 0, bd = Infinity; centres.forEach((c, k) => { const dd = dist2(i, c); if (dd < bd) { bd = dd; b = k; } }); lab8[i] = b; }
+  // filtre majoritaire : des strates d'un seul tenant plutôt que du bruit
+  for (let pass = 0; pass < 3; pass++) {
+    const nv = Int8Array.from(lab8), cpt = new Int32Array(K);
+    for (let y = 1; y < Ha - 1; y++) for (let x = 1; x < Wa - 1; x++) {
+      const i = y * Wa + x; if (lab8[i] < 0) continue; cpt.fill(0);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const l = lab8[i + dy * Wa + dx]; if (l >= 0) cpt[l]++; }
+      let b = lab8[i]; for (let k = 0; k < K; k++) if (cpt[k] > cpt[b]) b = k; nv[i] = b;
+    }
+    lab8 = nv;
+  }
+  etat.labels = lab8;
+  // 4. tenseur de structure : direction des lignes et cohérence
+  const lum = new Float32Array(N); for (let i = 0; i < N; i++) lum[i] = lab[i*3];
+  const J = new Float32Array(N * 3);
+  for (let y = 1; y < Ha - 1; y++) for (let x = 1; x < Wa - 1; x++) {
+    const i = y * Wa + x, L = (dx, dy) => lum[i + dy * Wa + dx];
+    const gx = (L(1,-1) + 2*L(1,0) + L(1,1)) - (L(-1,-1) + 2*L(-1,0) + L(-1,1));
+    const gy = (L(-1,1) + 2*L(0,1) + L(1,1)) - (L(-1,-1) + 2*L(0,-1) + L(1,-1));
+    J[i*3] = gx * gx; J[i*3+1] = gx * gy; J[i*3+2] = gy * gy;
+  }
+  flouGauss(J, Wa, Ha, 3, 3);
+  const tan = new Float32Array(N * 2), coh = new Float32Array(N), ene = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = J[i*3], b = J[i*3+1], c = J[i*3+2], th = 0.5 * Math.atan2(2 * b, a - c);
+    tan[i*2] = -Math.sin(th); tan[i*2+1] = Math.cos(th);   // perpendiculaire au gradient : le long des lignes
+    coh[i] = Math.sqrt((a - c) ** 2 + 4 * b * b) / (a + c + 1e-3); ene[i] = Math.sqrt(a + c);
+  }
+  etat.tan = tan; etat.coh = coh;
+  // 5. portrait de chaque strate → réglages tirés de son esthétique
+  const st = centres.map(() => ({ n: 0, coh: 0, ene: 0, c2: 0, s2: 0, rgb: [0, 0, 0], hx: 0, hy: 0, sat: 0 }));
+  for (let i = 0; i < N; i++) { const l = lab8[i]; if (l < 0) continue; const s = st[l];
+    s.n++; s.coh += coh[i]; s.ene += ene[i];
+    const th = Math.atan2(tan[i*2+1], tan[i*2]); s.c2 += Math.cos(2 * th) * coh[i]; s.s2 += Math.sin(2 * th) * coh[i];
+    s.rgb[0] += d[i*4]; s.rgb[1] += d[i*4+1]; s.rgb[2] += d[i*4+2];
+    const ch = Math.hypot(lab[i*3+1], lab[i*3+2]); s.hx += lab[i*3+1] / (ch + 1e-3) * ch; s.hy += lab[i*3+2] / (ch + 1e-3) * ch; s.sat += ch; }
+  const enes = st.map(s => s.ene / Math.max(1, s.n)), eMin = Math.min(...enes), eMax = Math.max(...enes);
+  etat.strates = st.map((s, k) => {
+    const n = Math.max(1, s.n), cohM = s.coh / n, e = (enes[k] - eMin) / Math.max(1e-3, eMax - eMin);
+    const varTeinte = 1 - Math.hypot(s.hx, s.hy) / Math.max(1e-3, s.sat);   // teintes dispersées → irisée
+    const vit = (0.45 + 0.9 * cohM) * (0.7 + 0.6 * e);
+    return {
+      couleur: `rgb(${s.rgb.map(v => Math.round(v / n)).join(',')})`, part: s.n / N,
+      nature: cohM > 0.45 ? (e > 0.5 ? 'filaments' : 'coulée') : (e > 0.5 ? 'grain' : 'nappe'),
+      defaut: { vit, col: 0.6 + 0.5 * (1 - e), iri: Math.min(1, 0.25 + varTeinte * 1.6) },
+      angle: 0.5 * Math.atan2(s.s2, s.c2),
+      vitesse: 1, couleurF: 1, irisation: 1, inverse: k % 2 === 1, fige: false,
+    };
+  });
+  construireCartes();
+  afficherStrates();
+  $('attente').classList.remove('visible');
+}
+
+/* ------------------------------------------- Cartes de courant et de rythme */
+function construireCartes() {
+  const { Wa, Ha, labels, tan, coh } = etat, N = Wa * Ha;
+  const flux = new Float32Array(N * 4), p2 = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const l = labels[i]; if (l < 0) continue;
+    const s = etat.strates[l]; if (s.fige) continue;
+    const cx = Math.cos(s.angle) * (s.inverse ? -1 : 1), cy = Math.sin(s.angle) * (s.inverse ? -1 : 1);
+    let tx = tan[i*2], ty = tan[i*2+1]; if (tx * cx + ty * cy < 0) { tx = -tx; ty = -ty; }
+    const k = s.defaut.vit * s.vitesse, c = coh[i];
+    flux[i*4] = (tx * (0.35 + 0.65 * c) + 0.35 * cx) * k;
+    flux[i*4+1] = (ty * (0.35 + 0.65 * c) + 0.35 * cy) * k;
+    flux[i*4+2] = Math.min(1, s.defaut.col * s.couleurF * 0.5);
+    flux[i*4+3] = Math.min(1, s.defaut.iri * s.irisation * 0.5);
+    p2[i*4+1] = l * 0.137;   // chaque strate a sa phase de couleur
+    p2[i*4+2] = l % 3 / 2;   // et son mélange de rythmes (1 et 2 cycles par boucle)
+  }
+  flouGauss(flux, Wa, Ha, 4, 4);   // frontières souples entre strates
+  flouGauss(p2, Wa, Ha, 6, 4);
+  // décalage de phase lent (bruit de valeur) : le courant ne pulse pas partout en même temps
+  const G = 6, gw = Math.ceil(Wa / (Wa / G)) + 2, grille = [];
+  let graine = 777; const alea = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < (G + 2) * (G + 2); i++) grille.push(alea());
+  const out1 = new ImageData(Wa, Ha), out2 = new ImageData(Wa, Ha);
+  for (let y = 0; y < Ha; y++) for (let x = 0; x < Wa; x++) {
+    const i = y * Wa + x, gx = x / Wa * G, gy = y / Ha * G, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+    const sm = t => t * t * (3 - 2 * t), g = (a, b) => grille[b * (G + 2) + a];
+    const bruit = (g(x0, y0) * (1 - sm(fx)) + g(x0 + 1, y0) * sm(fx)) * (1 - sm(fy)) + (g(x0, y0 + 1) * (1 - sm(fx)) + g(x0 + 1, y0 + 1) * sm(fx)) * sm(fy);
+    out1.data[i*4] = 128 + 127 * Math.max(-1, Math.min(1, flux[i*4]));
+    out1.data[i*4+1] = 128 + 127 * Math.max(-1, Math.min(1, flux[i*4+1]));
+    out1.data[i*4+2] = 255 * flux[i*4+2]; out1.data[i*4+3] = 255 * flux[i*4+3];
+    out2.data[i*4] = 255 * bruit; out2.data[i*4+1] = 255 * (p2[i*4+1] % 1); out2.data[i*4+2] = 255 * p2[i*4+2]; out2.data[i*4+3] = 255;
+  }
+  etat.fluxImg = out1;
+  chargerTexture(tex.flux, 1, out1, false);
+  chargerTexture(tex.p2, 2, out2, false);
+}
+
+/* ---------------------------------------------------------------- Rendu */
+function ajusterCadre() {
+  if (!etat.W) return;
+  const r = $('scene').getBoundingClientRect(), k = Math.min((r.width - 12) / etat.W, (r.height - 12) / etat.H);
+  $('cadre').style.width = Math.floor(etat.W * k) + 'px'; $('cadre').style.height = Math.floor(etat.H * k) + 'px';
+}
+window.addEventListener('resize', ajusterCadre);
+let tPause = 0;
+function tempsBoucle(ts) {
+  if (etat.pause) return tPause;
+  return ((ts - etat.t0) / 1000 / etat.duree) % 1;
+}
+function dessiner(ts) {
+  if (!etat.fond) { requestAnimationFrame(dessiner); return; }
+  const T = tempsBoucle(ts);
+  if (etat.export && (ts - etat.t0) / 1000 >= etat.duree) finExport();
+  gl.viewport(0, 0, etat.W, etat.H);
+  gl.disable(gl.BLEND);
+  gl.uniform1f(loc.T, T); gl.uniform1f(loc.cycles, +$('tempo').value);
+  gl.uniform1f(loc.amp, +$('ampleur').value / 100 * 0.06);
+  gl.uniform1f(loc.col, +$('couleur').value / 100 * 1.6);
+  gl.uniform1f(loc.irid, +$('irisation').value / 100 * 1.6);
+  gl.uniform1f(loc.mode, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (etat.calque && etat.cheval) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(loc.mode, 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  dessinerSurcouche();
+  requestAnimationFrame(dessiner);
+}
+let surcoucheValide = false;
+function dessinerSurcouche() {
+  if (surcoucheValide) return; surcoucheValide = true;
+  octx.clearRect(0, 0, etat.W, etat.H);
+  if (etat.export) return;
+  const { Wa, Ha, W, H } = etat, k = W / Wa;
+  if (etat.choisie >= 0) {
+    const im = new ImageData(Wa, Ha), L = etat.labels, c = etat.choisie;
+    for (let y = 1; y < Ha - 1; y++) for (let x = 1; x < Wa - 1; x++) {
+      const i = y * Wa + x; if (L[i] !== c) continue;
+      const bord = L[i-1] !== c || L[i+1] !== c || L[i-Wa] !== c || L[i+Wa] !== c;
+      im.data[i*4] = 224; im.data[i*4+1] = 180; im.data[i*4+2] = 76; im.data[i*4+3] = bord ? 255 : 38;
+    }
+    const t = toile(Wa, Ha); t.getContext('2d').putImageData(im, 0, 0);
+    octx.imageSmoothingEnabled = true; octx.drawImage(t, 0, 0, W, H);
+  }
+  if (etat.voirCourants && etat.fluxImg) {
+    const f = etat.fluxImg.data, pas = 14;
+    octx.lineWidth = 1.6 * k / 2.5; octx.strokeStyle = 'rgba(255,255,255,0.75)'; octx.beginPath();
+    for (let y = pas / 2; y < Ha; y += pas) for (let x = pas / 2; x < Wa; x += pas) {
+      const i = (Math.floor(y) * Wa + Math.floor(x)) * 4, vx = (f[i] - 128) / 127, vy = (f[i+1] - 128) / 127;
+      const n = Math.hypot(vx, vy); if (n < 0.04) continue;
+      const L = pas * 0.9 * Math.min(1, n) / n, X = x * k, Y = y * k;
+      octx.moveTo(X - vx * L * k / 2, Y - vy * L * k / 2); octx.lineTo(X + vx * L * k / 2, Y + vy * L * k / 2);
+      octx.moveTo(X + vx * L * k / 2, Y + vy * L * k / 2); octx.arc(X + vx * L * k / 2, Y + vy * L * k / 2, 1.2 * k / 2.5, 0, 7);
+    }
+    octx.stroke();
+  }
+}
+
+/* ------------------------------------------------------- Strates : interface */
+const NATURES = { coulée: 'coulée', filaments: 'filaments', grain: 'grain', nappe: 'nappe' };
+function afficherStrates() {
+  $('strates').innerHTML = etat.strates.map((s, k) =>
+    `<button class="strate${k === etat.choisie ? ' on' : ''}${s.fige ? ' fige' : ''}" data-k="${k}"><i style="background:${s.couleur}"></i>${NATURES[s.nature]} · ${Math.round(s.part * 100)} %</button>`).join('');
+  $('strates').querySelectorAll('.strate').forEach(b => b.addEventListener('click', () => choisir(+b.dataset.k)));
+  const s = etat.strates[etat.choisie];
+  $('reglages-strate').classList.toggle('visible', !!s);
+  if (s) {
+    $('nom-strate').textContent = 'Strate ' + (etat.choisie + 1) + ' — ' + s.nature;
+    $('s-vitesse').value = Math.round(s.vitesse * 100); $('s-couleur').value = Math.round(s.couleurF * 100);
+    $('s-irisation').value = Math.round(s.irisation * 100);
+    $('s-figer').classList.toggle('on', s.fige);
+  }
+  surcoucheValide = false;
+}
+function choisir(k) { etat.choisie = etat.choisie === k ? -1 : k; afficherStrates(); }
+let minuterieCartes = 0;
+function majStrate(f) {
+  const s = etat.strates[etat.choisie]; if (!s) return; f(s);
+  clearTimeout(minuterieCartes); minuterieCartes = setTimeout(() => { construireCartes(); afficherStrates(); }, 60);
+}
+$('s-vitesse').addEventListener('input', e => majStrate(s => s.vitesse = +e.target.value / 100));
+$('s-couleur').addEventListener('input', e => majStrate(s => s.couleurF = +e.target.value / 100));
+$('s-irisation').addEventListener('input', e => majStrate(s => s.irisation = +e.target.value / 100));
+$('s-inverser').addEventListener('click', () => majStrate(s => s.inverse = !s.inverse));
+$('s-figer').addEventListener('click', () => majStrate(s => s.fige = !s.fige));
+$('s-defaut').addEventListener('click', () => majStrate(s => { s.vitesse = s.couleurF = s.irisation = 1; s.fige = false; }));
+
+ov.addEventListener('pointerdown', e => {
+  if (!etat.labels || etat.export) return;
+  const r = ov.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * etat.Wa), y = Math.floor((e.clientY - r.top) / r.height * etat.Ha);
+  const l = etat.labels[y * etat.Wa + x];
+  if (l >= 0) choisir(l); else message('Ici, c\'est la forme immobile.');
+});
+
+/* ------------------------------------------------------- Commandes générales */
+$('b-lecture').addEventListener('click', () => {
+  if (etat.pause) { etat.t0 = performance.now() - tPause * etat.duree * 1000; etat.pause = false; }
+  else { tPause = tempsBoucle(performance.now()); etat.pause = true; }
+  $('b-lecture').textContent = etat.pause ? '▶ Lire' : '❚❚ Pause';
+});
+$('duree').addEventListener('change', () => {
+  const T = tempsBoucle(performance.now());
+  etat.duree = Math.min(30, Math.max(2, +$('duree').value || 8));
+  etat.t0 = performance.now() - T * etat.duree * 1000;
+});
+$('b-analyser').addEventListener('click', () => { etat.choisie = -1; analyser(); });
+$('b-courants').addEventListener('click', () => { etat.voirCourants = !etat.voirCourants; $('b-courants').classList.toggle('on', etat.voirCourants); surcoucheValide = false; });
+$('b-cheval').addEventListener('click', () => { etat.cheval = !etat.cheval; $('b-cheval').classList.toggle('on', etat.cheval); });
+$('b-importer').addEventListener('click', () => $('fichier').click());
+$('fichier').addEventListener('change', async () => {
+  const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
+  etat.choisie = -1; await definirPeinture(await chargerImg(URL.createObjectURL(f)), null);
+});
+$('b-calque').addEventListener('click', () => $('fichier-calque').click());
+$('fichier-calque').addEventListener('change', async () => {
+  const f = $('fichier-calque').files[0]; $('fichier-calque').value = ''; if (!f || !etat.image) return;
+  const img = await chargerImg(URL.createObjectURL(f));
+  etat.calque = toile(etat.W, etat.H); etat.calque.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H);
+  etat.cheval = true; $('b-cheval').style.display = ''; $('b-cheval').classList.add('on');
+  etat.choisie = -1; await analyser();
+});
+
+/* ------------------------------------------------------------------ Export */
+let enregistreur = null, morceaux = [];
+function typeVideo() {
+  for (const t of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'])
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+  return null;
+}
+$('b-export').addEventListener('click', () => {
+  const type = typeVideo(); if (!type) { message('L\'enregistrement vidéo n\'est pas pris en charge par ce navigateur.'); return; }
+  etat.pause = false; $('b-lecture').textContent = '❚❚ Pause';
+  morceaux = []; etat.export = true; surcoucheValide = false;
+  enregistreur = new MediaRecorder(glCanvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 14e6 });
+  enregistreur.ondataavailable = ev => ev.data.size && morceaux.push(ev.data);
+  enregistreur.onstop = () => sauver('matiere.' + (type.includes('mp4') ? 'mp4' : 'webm'), new Blob(morceaux, { type: type.split(';')[0] }));
+  enregistreur.start(); etat.t0 = performance.now();
+  message('Enregistrement d\'une boucle complète (' + etat.duree + ' s)…');
+});
+function finExport() { etat.export = false; surcoucheValide = false; if (enregistreur && enregistreur.state !== 'inactive') enregistreur.stop(); }
+
+/* --------------------------------------------------------------- Démarrage */
+(async () => {
+  try { await definirPeinture(await chargerImg('equus-igneus.jpg'), await chargerImg('equus-calque.png')); }
+  catch (e) { console.warn(e); $('attente').textContent = 'Importe une peinture pour commencer.'; }
+  etat.t0 = performance.now();
+  requestAnimationFrame(dessiner);
+})();
+</script>
+</body>
+</html>
