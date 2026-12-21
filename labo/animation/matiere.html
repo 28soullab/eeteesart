@@ -104,6 +104,15 @@
     <label class="champ">Tourbillon <input type="range" id="tourbillon" min="0" max="100" value="0"></label>
     <label class="champ" id="champ-eclat">Éclat sur la matière <input type="range" id="eclat" min="0" max="100" value="60"></label>
     <button id="b-apparition">Apparition de la lumière</button>
+    <label class="champ">Errance <input type="range" id="errance" min="0" max="150" value="0"></label>
+    <label class="champ" id="champ-scenario">Scénario
+      <select id="scenario">
+        <option value="libre">libre (réglages)</option>
+        <option value="errance">Errance : le fond seul</option>
+        <option value="aube">Aube : la lumière monte, les gouttes s'ordonnent</option>
+        <option value="eclosion">Éclosion : une onde dorée ordonne les gouttes</option>
+        <option value="etabli">Établi : rayonnement et gravitation</option>
+      </select></label>
     <button id="b-importer">Importer une peinture…</button>
     <input type="file" id="fichier" accept="image/*">
     <button id="b-calque">Calque à garder immobile…</button>
@@ -137,7 +146,7 @@
       et irisation par rotation dans l'espace YIQ, sur des rythmes liés (1 et 2 cycles).
    ========================================================================= */
 const $ = id => document.getElementById(id);
-const MAX_COTE = 1600, ANA = 640;   // résolution de rendu / d'analyse
+const MAX_COTE = 1920, ANA = 640;   // résolution de rendu / d'analyse
 let minuterieToast = 0;
 function message(txt) { const t = $('toast'); t.textContent = txt; t.classList.add('visible');
   clearTimeout(minuterieToast); minuterieToast = setTimeout(() => t.classList.remove('visible'), 4500); }
@@ -158,7 +167,7 @@ const etat = {
   image: null, calque: null, fond: null,
   labels: null, tan: null, coh: null, strates: [], choisie: -1,
   t0: 0, pause: true, duree: 8, export: false, voirCourants: false, cheval: true,
-  lumiere: false, apparition: false,          // le calque s'ajoute comme une lumière (au lieu de couvrir le fond)
+  lumiere: false, apparition: false, scenario: 'libre',          // le calque s'ajoute comme une lumière (au lieu de couvrir le fond)
   centre: [0.5, 0.5], rayon: 0.2,
 };
 
@@ -172,21 +181,46 @@ varying vec2 vUV;
 uniform sampler2D uFond, uFlux, uP2, uForme, uRelief;
 uniform float uT, uCycles, uAmp, uCol, uIrid, uMode, uMouv, uVie, uAsp, uRayon, uLum;
 uniform float uS, uD, uTourb, uApp, uEclat;
+uniform float uErr, uErrFixe, uTL, uDurL, uTO, uVit, uK;
 uniform vec2 uCentre;
 const float TAU = 6.2831853;
 const vec3 OR = vec3(1.0, 0.76, 0.34);
 // tourbillon : la matière tourne autour du centre, vite au cœur, presque pas sur les bords
-float angleTourb(float r) { return uTourb * uS * exp(-(r / 0.45) * (r / 0.45)); }
+// scénario : la lumière naît à uTL (sur uDurL s) ; les gouttes s'ordonnent à partir de uTO,
+// d'un coup ou de proche en proche depuis le centre (vitesse uVit), puis gravitent.
+float tPassage(float r) { return uTO + (uVit > 0.0 ? r / uVit : 0.0); }
+float doux(float x) { return uK * log(1.0 + exp(clamp(x / uK, -30.0, 30.0))); }
+float ordre(float r) { return smoothstep(-uK, uK, uS - tPassage(r)); }
+float angleTourb(float r) {
+  float tp = tPassage(r);
+  return uTourb * exp(-(r / 0.45) * (r / 0.45)) * (doux(uS - tp) - doux(-tp));
+}
+// errance : chaque région de gouttes dérive à sa façon (bruit qui boucle sur la durée)
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float bruit3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z) * 2.0 - 1.0;
+}
+vec2 errance(vec2 uv) {
+  vec2 p = uv * vec2(uAsp, 1.0) * 9.0;
+  float a = TAU * uT; vec2 c = 1.6 * vec2(cos(a), sin(a)), c2 = 1.1 * vec2(cos(2.0 * a + 1.3), sin(2.0 * a + 1.3));
+  float dx = bruit3(vec3(p + c, 0.0)) + 0.5 * bruit3(vec3(p * 2.1 - c2 * 2.0, 3.7));
+  float dy = bruit3(vec3(p - c.yx, 9.2)) + 0.5 * bruit3(vec3(p * 2.1 + c2.yx * 2.0, 5.1));
+  return vec2(dx, dy) * 0.016 / vec2(uAsp, 1.0);
+}
 // au-delà du bord, la matière se reflète comme dans un miroir (pas d'étirement)
 vec2 miroir(vec2 uv) { vec2 m = abs(uv); return 1.0 - abs(1.0 - m); }
 vec2 tourne(vec2 uv) {
   float zoom = uTourb > 0.0 ? 1.1 : 1.0;   // léger recadrage quand la matière tourne
   vec2 q = (uv - uCentre) * vec2(uAsp, 1.0) / zoom;
-  float a = -angleTourb(length(q)), ca = cos(a), sa = sin(a);
-  return uCentre + vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y) / vec2(uAsp, 1.0);
+  float r = length(q), a = -angleTourb(r), ca = cos(a), sa = sin(a);
+  vec2 uvR = uCentre + vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y) / vec2(uAsp, 1.0);
+  float e = uErrFixe + uErr * (1.0 - ordre(r));
+  return e > 0.0 ? uvR + errance(uvR) * e : uvR;
 }
 // apparition de la lumière au fil de la séquence (0 → 1)
-float avance() { return uApp > 0.5 ? clamp(uS / uD, 0.0, 1.0) : 1.0; }
+float avance() { return clamp((uS - uTL) / uDurL, 0.0, 1.0); }
 vec3 versYIQ(vec3 c){ return vec3(dot(c, vec3(.299,.587,.114)), dot(c, vec3(.596,-.274,-.322)), dot(c, vec3(.211,-.523,.312))); }
 vec3 versRGB(vec3 y){ return vec3(y.x + .956*y.y + .621*y.z, y.x - .272*y.y - .647*y.z, y.x - 1.106*y.y + 1.703*y.z); }
 void main(){
@@ -240,8 +274,15 @@ void main(){
     vec2 g = rel.gb * 2.0 - 1.0;
     float a = angleTourb(dist); g = vec2(cos(a) * g.x - sin(a) * g.y, sin(a) * g.x + cos(a) * g.y);
     float face = clamp(dot(normalize(g + 1e-4), -qs / (dist + 1e-4)) * 0.5 + 0.5, 0.0, 1.0);
-    float portee = 0.06 + 0.5 * smoothstep(0.15, 0.95, s);
-    float I = smoothstep(0.1, 0.55, s) * exp(-(dist / portee) * (dist / portee));
+    float I;
+    if (uVit > 0.0) {   // éclosion : une onde dorée part du centre et allume les gouttes à son passage
+      float front = uVit * (uS - uTL);
+      I = smoothstep(0.0, 0.5, s) * (1.0 - smoothstep(front * 0.75, front + 0.01, dist)) * exp(-(dist / 0.75) * (dist / 0.75))
+        + 1.3 * exp(-((dist - front) / 0.035) * ((dist - front) / 0.035)) * smoothstep(0.0, 0.05, front) * (1.0 - smoothstep(0.45, 0.85, front));
+    } else {
+      float portee = 0.06 + 0.5 * smoothstep(0.15, 0.95, s);
+      I = smoothstep(0.1, 0.55, s) * exp(-(dist / portee) * (dist / portee));
+    }
     sortie *= 1.0 + 0.3 * uEclat * I * OR;
     sortie += OR * uEclat * I * (0.18 + 2.4 * rel.r * (0.3 + 0.7 * face));
   }
@@ -254,7 +295,7 @@ gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shade
 gl.linkProgram(prog); gl.useProgram(prog);
 const U = n => gl.getUniformLocation(prog, n);
 const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode'),
-  lum: U('uLum'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
+  lum: U('uLum'), err: U('uErr'), errFixe: U('uErrFixe'), TL: U('uTL'), durL: U('uDurL'), TO: U('uTO'), vit: U('uVit'), K: U('uK'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
 const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture(), relief: gl.createTexture() };
 [['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3], ['uRelief', 4]].forEach(([n, i]) => gl.uniform1i(U(n), i));
 const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -557,8 +598,17 @@ function dessiner(ts) {
   gl.uniform1f(loc.T, T); gl.uniform1f(loc.cycles, +$('tempo').value);
   gl.uniform1f(loc.S, T * etat.duree); gl.uniform1f(loc.D, etat.duree);
   gl.uniform1f(loc.tourb, +$('tourbillon').value / 100 * 0.11);
-  gl.uniform1f(loc.app, etat.apparition ? 1 : 0);
+  const sc = SCENARIOS[etat.scenario];
+  gl.uniform1f(loc.app, sc ? (sc.TL > -50 ? 1 : 0) : (etat.apparition ? 1 : 0));
   gl.uniform1f(loc.eclat, etat.calque && etat.lumiere && etat.cheval ? +$('eclat').value / 100 * 1.4 : 0);
+  if (sc) {
+    gl.uniform1f(loc.err, sc.err); gl.uniform1f(loc.errFixe, sc.errFixe); gl.uniform1f(loc.TL, sc.TL); gl.uniform1f(loc.durL, sc.durL);
+    gl.uniform1f(loc.TO, sc.TO); gl.uniform1f(loc.vit, sc.vit); gl.uniform1f(loc.K, sc.K);
+  } else {
+    gl.uniform1f(loc.err, 0); gl.uniform1f(loc.errFixe, +$('errance').value / 100);
+    gl.uniform1f(loc.TL, etat.apparition ? 0 : -100); gl.uniform1f(loc.durL, etat.duree);
+    gl.uniform1f(loc.TO, 0); gl.uniform1f(loc.vit, 0); gl.uniform1f(loc.K, 0.3);
+  }
   gl.uniform2f(loc.centre, etat.centre[0], etat.centre[1]); gl.uniform1f(loc.asp, etat.W / etat.H);
   gl.uniform1f(loc.amp, +$('ampleur').value / 100 * 0.06);
   gl.uniform1f(loc.col, +$('couleur').value / 100 * 1.6);
@@ -660,6 +710,7 @@ $('b-cheval').addEventListener('click', () => { etat.cheval = !etat.cheval; $('b
 $('b-lumiere').addEventListener('click', () => { etat.lumiere = !etat.lumiere; $('b-lumiere').classList.toggle('on', etat.lumiere); etat.choisie = -1; analyser(); });
 async function exemple(nom) {
   etat.choisie = -1;
+  choisirScenario('libre');
   if (nom === 'soleil') {
     $('duree').value = 14; etat.duree = 14;
     $('tourbillon').value = 38; $('eclat').value = 70; $('ampleur').value = 25; basculerApparition(true);
@@ -670,11 +721,27 @@ async function exemple(nom) {
     await definirPeinture(await chargerImg('equus-igneus.jpg'), await chargerImg('equus-calque.png'), { mouv: 0 });
   }
 }
+// scénarios de lumière : durées en secondes
+const SCENARIOS = {
+  errance:  { nom: 'Errance',  D: 16, err: 0, errFixe: 1, TL: 1e4, durL: 1, TO: 1e4, vit: 0, K: 1, tourb: 0, eclat: 0, forme: false },
+  aube:     { nom: 'Aube',     D: 18, err: 1, errFixe: 0, TL: 2.5, durL: 11, TO: 7, vit: 0, K: 3, tourb: 45, eclat: 70, forme: true },
+  eclosion: { nom: 'Éclosion', D: 16, err: 1, errFixe: 0, TL: 3.5, durL: 4, TO: 3.2, vit: 0.1, K: 0.9, tourb: 45, eclat: 85, forme: true },
+  etabli:   { nom: 'Établi',   D: 20, err: 0, errFixe: 0, TL: -100, durL: 1, TO: -100, vit: 0, K: 0.5, tourb: 45, eclat: 70, forme: true },
+};
+function choisirScenario(nom) {
+  etat.scenario = SCENARIOS[nom] ? nom : 'libre'; $('scenario').value = etat.scenario;
+  const sc = SCENARIOS[nom]; if (!sc) return;
+  etat.duree = sc.D; $('duree').value = sc.D;
+  $('tourbillon').value = sc.tourb; $('eclat').value = sc.eclat; $('mouv-forme').value = 2;
+  etat.cheval = sc.forme; $('b-cheval').classList.toggle('on', sc.forme);
+  etat.t0 = performance.now(); tPause = 0;
+}
 function basculerApparition(on) { etat.apparition = on; $('b-apparition').classList.toggle('on', on); }
 $('b-apparition').addEventListener('click', () => {
   basculerApparition(!etat.apparition);
   if (etat.apparition) { etat.t0 = performance.now(); message('Séquence : la lumière naît au début de chaque lecture, sur toute la durée.'); }
 });
+$('scenario').addEventListener('change', () => choisirScenario($('scenario').value));
 $('ex-equus').addEventListener('click', () => exemple('equus'));
 $('ex-soleil').addEventListener('click', () => exemple('soleil'));
 $('b-importer').addEventListener('click', () => $('fichier').click());
@@ -713,7 +780,8 @@ function finExport() { etat.export = false; surcoucheValide = false; if (enregis
 
 /* --------------------------------------------------------------- Démarrage */
 (async () => {
-  try { await exemple(location.hash === '#soleil' ? 'soleil' : 'equus'); }
+  const [oeuvre, scen] = location.hash.slice(1).split('-');
+  try { await exemple(oeuvre === 'soleil' ? 'soleil' : 'equus'); if (scen) choisirScenario(scen); }
   catch (e) { console.warn(e); $('attente').textContent = 'Importe une peinture pour commencer.'; }
   etat.t0 = performance.now();
   requestAnimationFrame(dessiner);
