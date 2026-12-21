@@ -38,6 +38,7 @@
   #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #2a332f; color: var(--texte);
     border: 1px solid var(--accent); border-radius: 12px; padding: .7rem 1.1rem; display: none; z-index: 10; max-width: 90vw; }
   #toast.visible { display: block; }
+  select { font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau); border: 1px solid var(--ligne); border-radius: 8px; padding: .45rem .6rem; min-height: 40px; }
   footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); display: grid; gap: .55rem; }
   .rang { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .2rem; }
@@ -72,7 +73,7 @@
 <div id="toast"></div>
 
 <footer>
-  <p class="aide">L'image est lue en <b>strates</b> de couleur et de texture. Chacune coule le long de <b>ses propres lignes</b>, dérive dans <b>sa propre palette</b> et s'irise, sur une respiration commune. Touche une strate (dans l'image ou ci-dessous) pour la régler.</p>
+  <p class="aide">Un calque peut <b>couvrir</b> le fond (le cheval) ou s'y <b>ajouter comme une lumière</b> (le soleil) ; il peut rester immobile, respirer ou rayonner. L'image est lue en <b>strates</b> de couleur et de texture. Chacune coule le long de <b>ses propres lignes</b>, dérive dans <b>sa propre palette</b> et s'irise, sur une respiration commune. Touche une strate (dans l'image ou ci-dessous) pour la régler.</p>
   <div class="rang">
     <button id="b-lecture" class="principal" style="min-width:6.5rem">▶ Lire</button>
     <label class="champ">Strates <input type="range" id="nb-strates" min="3" max="9" value="6"></label>
@@ -85,7 +86,20 @@
     <label class="champ">Boucle <input type="number" id="duree" min="2" max="30" step="1" value="8"> s</label>
     <span class="sep"></span>
     <button id="b-courants">Voir les courants</button>
-    <button id="b-cheval" class="on">Forme immobile</button>
+    <span class="sep"></span>
+    <span class="champ">Exemples</span>
+    <button id="ex-equus">Equus Igneus</button>
+    <button id="ex-soleil">Soleil sur gouttes</button>
+    <span class="sep"></span>
+    <button id="b-cheval" class="on">Forme visible</button>
+    <label class="champ" id="champ-mouv">Forme
+      <select id="mouv-forme">
+        <option value="0">immobile</option>
+        <option value="1">respire</option>
+        <option value="2">rayonne</option>
+      </select></label>
+    <label class="champ" id="champ-vie">Vie <input type="range" id="vie-forme" min="0" max="100" value="60"></label>
+    <button id="b-lumiere">Calque = lumière</button>
     <button id="b-importer">Importer une peinture…</button>
     <input type="file" id="fichier" accept="image/*">
     <button id="b-calque">Calque à garder immobile…</button>
@@ -140,6 +154,8 @@ const etat = {
   image: null, calque: null, fond: null,
   labels: null, tan: null, coh: null, strates: [], choisie: -1,
   t0: 0, pause: true, duree: 8, export: false, voirCourants: false, cheval: true,
+  lumiere: false,          // le calque s'ajoute comme une lumière (au lieu de couvrir le fond)
+  centre: [0.5, 0.5], rayon: 0.2,
 };
 
 /* ------------------------------------------------------------------ WebGL */
@@ -150,12 +166,31 @@ void main(){ vUV = vec2(aPos.x, aPos.y); gl_Position = vec4(aPos.x * 2.0 - 1.0, 
 const FS = `precision highp float;
 varying vec2 vUV;
 uniform sampler2D uFond, uFlux, uP2, uForme;
-uniform float uT, uCycles, uAmp, uCol, uIrid, uMode;
+uniform float uT, uCycles, uAmp, uCol, uIrid, uMode, uMouv, uVie, uAsp, uRayon, uLum;
+uniform vec2 uCentre;
 const float TAU = 6.2831853;
 vec3 versYIQ(vec3 c){ return vec3(dot(c, vec3(.299,.587,.114)), dot(c, vec3(.596,-.274,-.322)), dot(c, vec3(.211,-.523,.312))); }
 vec3 versRGB(vec3 y){ return vec3(y.x + .956*y.y + .621*y.z, y.x - .272*y.y - .647*y.z, y.x - 1.106*y.y + 1.703*y.z); }
 void main(){
-  if (uMode > 0.5) { gl_FragColor = texture2D(uForme, vUV); return; }
+  if (uMode > 0.5) {
+    // la forme vit autour de son centre : elle respire, ses rayons ondulent vers l'extérieur
+    vec2 q = (vUV - uCentre) * vec2(uAsp, 1.0);
+    float r = length(q), th = atan(q.y, q.x), rn = r / uRayon;
+    float souffle = 1.0 + 0.045 * uVie * sin(TAU * uT);
+    if (uMouv > 1.5) {
+      float loin = smoothstep(0.2, 1.0, rn);
+      th -= uVie * (0.11 * loin * sin(TAU * 2.0 * uT - rn * 7.0) + 0.035 * sin(TAU * uT));
+    }
+    vec2 uv = uMouv > 0.5 ? uCentre + vec2(cos(th), sin(th)) * (r / souffle) / vec2(uAsp, 1.0) : vUV;
+    vec4 c = texture2D(uForme, uv);
+    if (uMouv > 0.5) {
+      float coeur = 1.0 - smoothstep(0.0, 0.55, rn);
+      c.rgb *= 1.0 + uVie * (0.16 * sin(TAU * uT) + coeur * 0.12 * sin(TAU * 3.0 * uT + th * 5.0));
+    }
+    // cœur d'une lumière : il reste une source pure, le fond mouvant ne transparaît pas
+    if (uLum > 0.5) c.rgb += vec3(1.0, 0.96, 0.86) * 0.55 * (1.0 - smoothstep(0.22, 0.5, rn));
+    gl_FragColor = c; return;
+  }
   vec4 f = texture2D(uFlux, vUV);
   vec4 p = texture2D(uP2, vUV);
   vec2 F = (f.rg * 2.0 - 1.0) * uAmp;
@@ -178,7 +213,8 @@ const prog = gl.createProgram();
 gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(prog); gl.useProgram(prog);
 const U = n => gl.getUniformLocation(prog, n);
-const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode') };
+const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode'),
+  lum: U('uLum'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
 const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture() };
 [['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3]].forEach(([n, i]) => gl.uniform1i(U(n), i));
 const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -256,7 +292,10 @@ function versLab(r, g, b) {
 }
 
 /* ------------------------------------------------------- Chargement */
-async function definirPeinture(img, calqueImg) {
+async function definirPeinture(img, calqueImg, opts) {
+  opts = opts || {};
+  etat.lumiere = !!opts.lumiere; $('b-lumiere').classList.toggle('on', etat.lumiere);
+  if (opts.mouv !== undefined) $('mouv-forme').value = opts.mouv;
   const k = Math.min(1, MAX_COTE / Math.max(img.naturalWidth, img.naturalHeight));
   etat.W = Math.round(img.naturalWidth * k); etat.H = Math.round(img.naturalHeight * k);
   const ka = ANA / Math.max(etat.W, etat.H); etat.Wa = Math.round(etat.W * ka); etat.Ha = Math.round(etat.H * ka);
@@ -264,9 +303,27 @@ async function definirPeinture(img, calqueImg) {
   etat.image = toile(etat.W, etat.H); etat.image.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H);
   etat.calque = null;
   if (calqueImg) { etat.calque = toile(etat.W, etat.H); etat.calque.getContext('2d').drawImage(calqueImg, 0, 0, etat.W, etat.H); }
-  $('b-cheval').style.display = etat.calque ? '' : 'none';
+  for (const id of ['b-cheval', 'champ-mouv', 'champ-vie', 'b-lumiere']) $(id).style.display = etat.calque ? '' : 'none';
+  etat.cheval = true; $('b-cheval').classList.add('on');
   ajusterCadre();
   await analyser();
+}
+
+// centre et rayon de la forme (pondérés par son opacité, ou par sa lumière)
+function mesurerForme() {
+  const w = 200, h = Math.round(200 * etat.H / etat.W), c = toile(w, h), x = c.getContext('2d');
+  x.drawImage(etat.calque, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data;
+  let sw = 0, sx = 0, sy = 0; const poids = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const p = etat.lumiere ? ((d[i*4] + d[i*4+1] + d[i*4+2]) / 765) ** 2 : d[i*4+3] / 255;
+    poids[i] = p; sw += p; sx += p * (i % w); sy += p * Math.floor(i / w);
+  }
+  if (sw <= 0) return;
+  const cx = sx / sw, cy = sy / sw, ds = [];
+  for (let i = 0; i < w * h; i++) if (poids[i] > 0.01) ds.push([Math.hypot((i % w - cx) / h, (Math.floor(i / w) - cy) / h), poids[i]]);
+  ds.sort((a, b) => a[0] - b[0]); let acc = 0, R = 0.2;
+  for (const [r, p] of ds) { acc += p; if (acc >= 0.97 * sw) { R = r; break; } }
+  etat.centre = [cx / w, cy / h]; etat.rayon = Math.max(0.05, R);
 }
 
 /* ------------------------------------------------------- Lecture de la matière */
@@ -282,7 +339,9 @@ async function analyserSansFilet() {
   const src = etat.image.getContext('2d').getImageData(0, 0, W, H);
   let fond = src;
   const masque = new Uint8Array(W * H);
-  if (etat.calque) {
+  if (etat.calque) mesurerForme();
+  if (etat.calque && etat.lumiere) chargerTexture(tex.forme, 3, etat.calque, false);
+  if (etat.calque && !etat.lumiere) {
     const a = etat.calque.getContext('2d').getImageData(0, 0, W, H).data;
     const bin = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) bin[i] = a[i*4+3] > 8 ? 1 : 0;
     const R = 4, I = new Int32Array((W + 1) * (H + 1));
@@ -299,7 +358,7 @@ async function analyserSansFilet() {
   const ac = toile(Wa, Ha), ax = ac.getContext('2d'); ax.drawImage(pc, 0, 0, Wa, Ha);
   const d = ax.getImageData(0, 0, Wa, Ha).data, N = Wa * Ha;
   const exclu = new Uint8Array(N);
-  if (etat.calque) { const mc = toile(Wa, Ha), mx = mc.getContext('2d'); mx.drawImage(etat.calque, 0, 0, Wa, Ha);
+  if (etat.calque && !etat.lumiere) { const mc = toile(Wa, Ha), mx = mc.getContext('2d'); mx.drawImage(etat.calque, 0, 0, Wa, Ha);
     const m = mx.getImageData(0, 0, Wa, Ha).data; for (let i = 0; i < N; i++) exclu[i] = m[i*4+3] > 160 ? 1 : 0; }
   // 3. couleurs en Lab, légèrement floutées (on regroupe des zones, pas des pixels isolés)
   const lab = new Float32Array(N * 3);
@@ -443,7 +502,12 @@ function dessiner(ts) {
   gl.uniform1f(loc.irid, +$('irisation').value / 100 * 1.6);
   gl.uniform1f(loc.mode, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   if (etat.calque && etat.cheval) {
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.BLEND);
+    if (etat.lumiere) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(loc.lum, etat.lumiere ? 1 : 0);
+    gl.uniform1f(loc.mouv, +$('mouv-forme').value); gl.uniform1f(loc.vie, +$('vie-forme').value / 100);
+    gl.uniform1f(loc.asp, etat.W / etat.H); gl.uniform1f(loc.rayon, etat.rayon);
+    gl.uniform2f(loc.centre, etat.centre[0], etat.centre[1]);
     gl.uniform1f(loc.mode, 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   dessinerSurcouche();
@@ -530,6 +594,19 @@ $('duree').addEventListener('change', () => {
 $('b-analyser').addEventListener('click', () => { etat.choisie = -1; analyser(); });
 $('b-courants').addEventListener('click', () => { etat.voirCourants = !etat.voirCourants; $('b-courants').classList.toggle('on', etat.voirCourants); surcoucheValide = false; });
 $('b-cheval').addEventListener('click', () => { etat.cheval = !etat.cheval; $('b-cheval').classList.toggle('on', etat.cheval); });
+$('b-lumiere').addEventListener('click', () => { etat.lumiere = !etat.lumiere; $('b-lumiere').classList.toggle('on', etat.lumiere); etat.choisie = -1; analyser(); });
+async function exemple(nom) {
+  etat.choisie = -1;
+  if (nom === 'soleil') {
+    $('duree').value = 10; etat.duree = 10;
+    await definirPeinture(await chargerImg('soleil-fond.jpg'), await chargerImg('soleil-lumiere.jpg'), { lumiere: true, mouv: 2 });
+  } else {
+    $('duree').value = 8; etat.duree = 8;
+    await definirPeinture(await chargerImg('equus-igneus.jpg'), await chargerImg('equus-calque.png'), { mouv: 0 });
+  }
+}
+$('ex-equus').addEventListener('click', () => exemple('equus'));
+$('ex-soleil').addEventListener('click', () => exemple('soleil'));
 $('b-importer').addEventListener('click', () => $('fichier').click());
 $('fichier').addEventListener('change', async () => {
   const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
@@ -540,7 +617,8 @@ $('fichier-calque').addEventListener('change', async () => {
   const f = $('fichier-calque').files[0]; $('fichier-calque').value = ''; if (!f || !etat.image) return;
   const img = await chargerImg(URL.createObjectURL(f));
   etat.calque = toile(etat.W, etat.H); etat.calque.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H);
-  etat.cheval = true; $('b-cheval').style.display = ''; $('b-cheval').classList.add('on');
+  etat.cheval = true; $('b-cheval').classList.add('on');
+  for (const id of ['b-cheval', 'champ-mouv', 'champ-vie', 'b-lumiere']) $(id).style.display = '';
   etat.choisie = -1; await analyser();
 });
 
@@ -565,7 +643,7 @@ function finExport() { etat.export = false; surcoucheValide = false; if (enregis
 
 /* --------------------------------------------------------------- Démarrage */
 (async () => {
-  try { await definirPeinture(await chargerImg('equus-igneus.jpg'), await chargerImg('equus-calque.png')); }
+  try { await exemple(location.hash === '#soleil' ? 'soleil' : 'equus'); }
   catch (e) { console.warn(e); $('attente').textContent = 'Importe une peinture pour commencer.'; }
   etat.t0 = performance.now();
   requestAnimationFrame(dessiner);
