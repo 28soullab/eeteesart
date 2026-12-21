@@ -112,7 +112,7 @@
         <option value="aube">Aube : la lumière monte, les gouttes s'ordonnent</option>
         <option value="eclosion">Éclosion : une onde dorée ordonne les gouttes</option>
         <option value="etabli">Établi : rayonnement et gravitation</option>
-        <option value="avenement">Avènement : toute la séquence, jusqu'à la lumière seule</option>
+        <option value="avenement">Avènement : toute la séquence, onde de choc, puis la lumière seule</option>
       </select></label>
     <button id="b-importer">Importer une peinture…</button>
     <input type="file" id="fichier" accept="image/*">
@@ -183,7 +183,7 @@ uniform sampler2D uFond, uFlux, uP2, uForme, uRelief;
 uniform float uT, uCycles, uAmp, uCol, uIrid, uMode, uMouv, uVie, uAsp, uRayon, uLum;
 uniform float uS, uD, uTourb, uApp, uEclat;
 uniform float uErr, uErrFixe, uTL, uDurL, uTO, uVit, uK;
-uniform float uErrN, uRad, uHappe, uTF, uDurF;
+uniform float uErrN, uRad, uHappe, uTF, uDurF, uTC;
 uniform vec2 uCentre;
 const float TAU = 6.2831853;
 const vec3 OR = vec3(1.0, 0.76, 0.34);
@@ -197,6 +197,8 @@ float angleTourb(float r) {
   float tp = tPassage(r);
   return uTourb * exp(-(r / 0.45) * (r / 0.45)) * (doux(uS - tp) - doux(-tp));
 }
+// final : la lumière grandit jusqu'à tout emplir (0 → 1)
+float fin() { return clamp((uS - uTF) / uDurF, 0.0, 1.0); }
 // errance : chaque région de gouttes dérive à sa façon (bruit qui boucle sur la durée)
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float bruit3(vec3 p) {
@@ -226,45 +228,24 @@ vec2 tourne(vec2 uv) {
     float tire = uHappe * m * 0.022 * tau * exp(-(r / 0.32) * (r / 0.32));
     qR *= (r + tire) / (r + 1e-4);
   }
+  if (uTC < 1e3) {
+    // onde de choc : un anneau part du centre et repousse les gouttes vers l'extérieur
+    float rr = length(qR), front = 0.7 * (uS - uTC);
+    float g = 1.0 - smoothstep(front - 0.2, front, rr);
+    float A = 0.32 * g * (1.0 - 0.7 * fin());
+    float B = 0.035 * exp(-((rr - front) / 0.05) * ((rr - front) / 0.05)) * step(0.0, front) * (1.0 - smoothstep(0.5, 0.95, front));
+    qR *= max(rr / (1.0 + A) - B, 0.0) / (rr + 1e-4);
+  }
   vec2 uvR = uCentre + qR / vec2(uAsp, 1.0);
   float e = uErrFixe + uErr * (1.0 - ordre(r));
   return e > 0.0 ? uvR + errance(uvR) * e : uvR;
 }
 // apparition de la lumière au fil de la séquence (0 → 1)
 float avance() { return clamp((uS - uTL) / uDurL, 0.0, 1.0); }
-// final : la lumière grandit jusqu'à tout emplir (0 → 1)
-float fin() { return clamp((uS - uTF) / uDurF, 0.0, 1.0); }
 vec3 versYIQ(vec3 c){ return vec3(dot(c, vec3(.299,.587,.114)), dot(c, vec3(.596,-.274,-.322)), dot(c, vec3(.211,-.523,.312))); }
 vec3 versRGB(vec3 y){ return vec3(y.x + .956*y.y + .621*y.z, y.x - .272*y.y - .647*y.z, y.x - 1.106*y.y + 1.703*y.z); }
-void main(){
-  if (uMode > 0.5) {
-    // la forme vit autour de son centre : elle respire, ses rayons ondulent vers l'extérieur
-    vec2 q = (vUV - uCentre) * vec2(uAsp, 1.0);
-    float r = length(q), th = atan(q.y, q.x), rn = r / uRayon;
-    th -= angleTourb(r);
-    float s = avance();
-    float fF = fin();
-    float souffle = (1.0 + 0.045 * uVie * sin(TAU * uT)) * mix(0.55, 1.0, smoothstep(0.08, 0.6, s)) * (1.0 + 7.0 * fF * fF);
-    if (uMouv > 1.5) {
-      float loin = smoothstep(0.2, 1.0, rn);
-      th -= uVie * (0.11 * loin * sin(TAU * 2.0 * uT - rn * 7.0) + 0.035 * sin(TAU * uT));
-    }
-    vec2 uv = uMouv > 0.5 ? uCentre + vec2(cos(th), sin(th)) * (r / souffle) / vec2(uAsp, 1.0) : vUV;
-    vec4 c = texture2D(uForme, uv);
-    if (uMouv > 0.5) {
-      float coeur = 1.0 - smoothstep(0.0, 0.55, rn);
-      c.rgb *= 1.0 + uVie * (0.16 * sin(TAU * uT) + coeur * 0.12 * sin(TAU * 3.0 * uT + th * 5.0));
-    }
-    // cœur d'une lumière : il reste une source pure, le fond mouvant ne transparaît pas
-    if (uLum > 0.5) c.rgb += vec3(1.0, 0.96, 0.86) * 0.55 * (1.0 - smoothstep(0.22, 0.5, rn));
-    // naissance : le cœur s'allume d'abord, puis les flammes et les rayons gagnent vers l'extérieur
-    if (uApp > 0.5) {
-      float front = mix(0.0, 3.2, smoothstep(0.1, 0.85, s));
-      c *= smoothstep(0.06, 0.4, s) * (1.0 - smoothstep(front - 0.3, front, rn));
-    }
-    gl_FragColor = c; return;
-  }
-  vec2 uvR = tourne(vUV);
+// la matière telle qu'elle apparaît en uvR (courants, couleurs, éclat de la lumière)
+vec3 matiere(vec2 uvR) {
   vec4 f = texture2D(uFlux, miroir(uvR));
   vec4 p = texture2D(uP2, miroir(uvR));
   vec2 F = (f.rg * 2.0 - 1.0) * uAmp;
@@ -306,13 +287,69 @@ void main(){
     sortie *= 1.0 + 0.3 * uEclat * I * OR;
     sortie += OR * uEclat * I * (0.18 + 2.4 * rel.r * (0.3 + 0.7 * face));
   }
+  return sortie;
+}
+// la matière aspirée vers le centre (p de 0 à 1 : de plus en plus loin dans le flux)
+vec2 aspire(vec2 uv, float p) { return uCentre + (uv - uCentre) * exp(1.1 * p); }
+void main(){
+  if (uMode > 0.5) {
+    // la forme vit autour de son centre : elle respire, ses rayons ondulent vers l'extérieur
+    vec2 q = (vUV - uCentre) * vec2(uAsp, 1.0);
+    float r = length(q), th = atan(q.y, q.x), rn = r / uRayon;
+    th -= angleTourb(r);
+    float s = avance();
+    float fF = fin();
+    float souffle = (1.0 + 0.045 * uVie * sin(TAU * uT)) * mix(0.55, 1.0, smoothstep(0.08, 0.6, s)) * (1.0 + 7.0 * fF * fF);
+    if (uMouv > 1.5) {
+      float loin = smoothstep(0.2, 1.0, rn);
+      th -= uVie * (0.11 * loin * sin(TAU * 2.0 * uT - rn * 7.0) + 0.035 * sin(TAU * uT));
+    }
+    vec2 uv = uMouv > 0.5 ? uCentre + vec2(cos(th), sin(th)) * (r / souffle) / vec2(uAsp, 1.0) : vUV;
+    vec4 c = texture2D(uForme, uv);
+    if (uMouv > 0.5) {
+      float coeur = 1.0 - smoothstep(0.0, 0.55, rn);
+      c.rgb *= 1.0 + uVie * (0.16 * sin(TAU * uT) + coeur * 0.12 * sin(TAU * 3.0 * uT + th * 5.0));
+    }
+    // cœur d'une lumière : il reste une source pure, le fond mouvant ne transparaît pas
+    if (uLum > 0.5) c.rgb += vec3(1.0, 0.96, 0.86) * 0.55 * (1.0 - smoothstep(0.22, 0.5, rn));
+    // naissance : le cœur s'allume d'abord, puis les flammes et les rayons gagnent vers l'extérieur
+    if (uApp > 0.5) {
+      float front = mix(0.0, 3.2, smoothstep(0.1, 0.85, s));
+      c *= smoothstep(0.06, 0.4, s) * (1.0 - smoothstep(front - 0.3, front, rn));
+    }
+    c *= 1.0 - smoothstep(0.55, 0.95, fF);   // à la fin, la forme se fond dans la lumière qui emplit tout
+    gl_FragColor = c; return;
+  }
+  vec2 uvR = tourne(vUV);
+  float fF = fin(), ab = uTF < 1e3 ? smoothstep(0.0, 0.3, fF) : 0.0;
+  vec3 sortie;
+  if (ab > 0.0) {
+    // absorption : un flux continu et dense entraîne la matière vers la lumière (deux phases fondues, sans fin)
+    float ph = (uS - uTF) * 0.75, q0 = fract(ph), q1 = fract(ph + 0.5);
+    sortie = mix(matiere(aspire(uvR, q0 * ab)), matiere(aspire(uvR, q1 * ab)), abs(q0 * 2.0 - 1.0));
+  } else sortie = matiere(uvR);
   if (uTF < 1e3) {
     // la lumière grandit depuis le centre jusqu'à ce qu'il n'y ait plus qu'elle
-    float fF = fin(), dist = length((vUV - uCentre) * vec2(uAsp, 1.0));
+    vec2 qv = (vUV - uCentre) * vec2(uAsp, 1.0);
+    float dist = length(qv), th = atan(qv.y, qv.x) - angleTourb(dist);
     float R = mix(0.04, 1.35, pow(fF, 1.6));
-    float voile = (1.0 - smoothstep(R * 0.35, R, dist)) * smoothstep(0.0, 0.2, fF) + smoothstep(0.7, 1.0, fF);
-    vec3 clair = mix(vec3(1.0, 0.86, 0.55), vec3(1.0, 0.97, 0.9), smoothstep(0.4, 1.0, fF));
+    // en grandissant, la lumière lance des filaments
+    vec2 cs = vec2(cos(th), sin(th));
+    float n1 = 1.0 - abs(bruit3(vec3(cs * 6.0, dist * 2.2 - uS * 0.9)));
+    float n2 = 1.0 - abs(bruit3(vec3(cs * 13.0 + 4.0, dist * 3.5 - uS * 1.3)));
+    float fil = pow(n1, 7.0) + 0.7 * pow(n2, 9.0);
+    float Rf = R * (1.0 + 0.55 * fil * smoothstep(0.0, 0.15, fF));
+    float voile = (1.0 - smoothstep(Rf * 0.35, Rf, dist)) * smoothstep(0.0, 0.2, fF) + smoothstep(0.7, 1.0, fF);
+    float brins = fil * smoothstep(R * 2.2, R * 0.9, dist) * smoothstep(0.02, 0.2, fF) * (1.0 - smoothstep(0.75, 1.0, fF));
+    sortie += vec3(1.0, 0.82, 0.48) * 1.4 * brins;
+    vec3 clair = mix(vec3(1.0, 0.86, 0.55), vec3(1.0, 0.98, 0.94), smoothstep(0.4, 1.0, fF));
     sortie = mix(sortie * (1.0 + 0.8 * fF * OR), clair, clamp(voile, 0.0, 1.0));
+  }
+  if (uTC < 1e3) {
+    // l'anneau de l'onde de choc brille à son passage
+    float dist = length((vUV - uCentre) * vec2(uAsp, 1.0)), front = 0.7 * (uS - uTC);
+    float anneau = exp(-((dist - front) / 0.03) * ((dist - front) / 0.03)) * step(0.0, front) * (1.0 - smoothstep(0.35, 0.9, front));
+    sortie += vec3(1.0, 0.85, 0.55) * 0.9 * anneau;
   }
   gl_FragColor = vec4(clamp(sortie, 0.0, 1.0), 1.0);
 }`;
@@ -323,7 +360,7 @@ gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shade
 gl.linkProgram(prog); gl.useProgram(prog);
 const U = n => gl.getUniformLocation(prog, n);
 const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode'),
-  lum: U('uLum'), err: U('uErr'), errFixe: U('uErrFixe'), TL: U('uTL'), durL: U('uDurL'), TO: U('uTO'), vit: U('uVit'), K: U('uK'), errN: U('uErrN'), rad: U('uRad'), happe: U('uHappe'), TF: U('uTF'), durF: U('uDurF'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
+  lum: U('uLum'), err: U('uErr'), errFixe: U('uErrFixe'), TL: U('uTL'), durL: U('uDurL'), TO: U('uTO'), vit: U('uVit'), K: U('uK'), errN: U('uErrN'), rad: U('uRad'), happe: U('uHappe'), TF: U('uTF'), TC: U('uTC'), durF: U('uDurF'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
 const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture(), relief: gl.createTexture() };
 [['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3], ['uRelief', 4]].forEach(([n, i]) => gl.uniform1i(U(n), i));
 const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -633,9 +670,9 @@ function dessiner(ts) {
     gl.uniform1f(loc.err, sc.err); gl.uniform1f(loc.errFixe, sc.errFixe); gl.uniform1f(loc.TL, sc.TL); gl.uniform1f(loc.durL, sc.durL);
     gl.uniform1f(loc.TO, sc.TO); gl.uniform1f(loc.vit, sc.vit); gl.uniform1f(loc.K, sc.K);
     gl.uniform1f(loc.errN, sc.errN || 1); gl.uniform1f(loc.rad, sc.rad || 0); gl.uniform1f(loc.happe, sc.happe || 0);
-    gl.uniform1f(loc.TF, sc.TF ?? 1e4); gl.uniform1f(loc.durF, sc.durF || 1);
+    gl.uniform1f(loc.TF, sc.TF ?? 1e4); gl.uniform1f(loc.TC, sc.TC ?? 1e4); gl.uniform1f(loc.durF, sc.durF || 1);
   } else {
-    gl.uniform1f(loc.errN, 1); gl.uniform1f(loc.rad, 0); gl.uniform1f(loc.happe, 0); gl.uniform1f(loc.TF, 1e4); gl.uniform1f(loc.durF, 1);
+    gl.uniform1f(loc.errN, 1); gl.uniform1f(loc.rad, 0); gl.uniform1f(loc.happe, 0); gl.uniform1f(loc.TF, 1e4); gl.uniform1f(loc.durF, 1); gl.uniform1f(loc.TC, 1e4);
     gl.uniform1f(loc.err, 0); gl.uniform1f(loc.errFixe, +$('errance').value / 100);
     gl.uniform1f(loc.TL, etat.apparition ? 0 : -100); gl.uniform1f(loc.durL, etat.duree);
     gl.uniform1f(loc.TO, 0); gl.uniform1f(loc.vit, 0); gl.uniform1f(loc.K, 0.3);
@@ -760,7 +797,7 @@ const SCENARIOS = {
   etabli:   { nom: 'Établi',   D: 20, err: 0, errFixe: 0, TL: -100, durL: 1, TO: -100, vit: 0, K: 0.5, tourb: 45, eclat: 70, forme: true },
   // séquence complète : errance, lumière qui émerge, ordre et gravitation, plénitude, tout devient lumière
   avenement: { nom: 'Avènement', D: 28, err: 1.3, errFixe: 0.3, errN: 2, TL: 6, durL: 13, TO: 10, vit: 0, K: 2.5, tourb: 100, eclat: 85, forme: true,
-               amp: 60, rad: 1, happe: 1, TF: 21.5, durF: 6.5 },
+               amp: 60, rad: 1, happe: 1, TC: 19.8, TF: 21.8, durF: 6.2 },
 };
 function choisirScenario(nom) {
   etat.scenario = SCENARIOS[nom] ? nom : 'libre'; $('scenario').value = etat.scenario;
