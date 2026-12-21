@@ -100,6 +100,10 @@
       </select></label>
     <label class="champ" id="champ-vie">Vie <input type="range" id="vie-forme" min="0" max="100" value="60"></label>
     <button id="b-lumiere">Calque = lumière</button>
+    <span class="sep"></span>
+    <label class="champ">Tourbillon <input type="range" id="tourbillon" min="0" max="100" value="0"></label>
+    <label class="champ" id="champ-eclat">Éclat sur la matière <input type="range" id="eclat" min="0" max="100" value="60"></label>
+    <button id="b-apparition">Apparition de la lumière</button>
     <button id="b-importer">Importer une peinture…</button>
     <input type="file" id="fichier" accept="image/*">
     <button id="b-calque">Calque à garder immobile…</button>
@@ -154,7 +158,7 @@ const etat = {
   image: null, calque: null, fond: null,
   labels: null, tan: null, coh: null, strates: [], choisie: -1,
   t0: 0, pause: true, duree: 8, export: false, voirCourants: false, cheval: true,
-  lumiere: false,          // le calque s'ajoute comme une lumière (au lieu de couvrir le fond)
+  lumiere: false, apparition: false,          // le calque s'ajoute comme une lumière (au lieu de couvrir le fond)
   centre: [0.5, 0.5], rayon: 0.2,
 };
 
@@ -165,10 +169,24 @@ const VS = `attribute vec2 aPos; varying vec2 vUV;
 void main(){ vUV = vec2(aPos.x, aPos.y); gl_Position = vec4(aPos.x * 2.0 - 1.0, 1.0 - aPos.y * 2.0, 0.0, 1.0); }`;
 const FS = `precision highp float;
 varying vec2 vUV;
-uniform sampler2D uFond, uFlux, uP2, uForme;
+uniform sampler2D uFond, uFlux, uP2, uForme, uRelief;
 uniform float uT, uCycles, uAmp, uCol, uIrid, uMode, uMouv, uVie, uAsp, uRayon, uLum;
+uniform float uS, uD, uTourb, uApp, uEclat;
 uniform vec2 uCentre;
 const float TAU = 6.2831853;
+const vec3 OR = vec3(1.0, 0.76, 0.34);
+// tourbillon : la matière tourne autour du centre, vite au cœur, presque pas sur les bords
+float angleTourb(float r) { return uTourb * uS * exp(-(r / 0.45) * (r / 0.45)); }
+// au-delà du bord, la matière se reflète comme dans un miroir (pas d'étirement)
+vec2 miroir(vec2 uv) { vec2 m = abs(uv); return 1.0 - abs(1.0 - m); }
+vec2 tourne(vec2 uv) {
+  float zoom = uTourb > 0.0 ? 1.1 : 1.0;   // léger recadrage quand la matière tourne
+  vec2 q = (uv - uCentre) * vec2(uAsp, 1.0) / zoom;
+  float a = -angleTourb(length(q)), ca = cos(a), sa = sin(a);
+  return uCentre + vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y) / vec2(uAsp, 1.0);
+}
+// apparition de la lumière au fil de la séquence (0 → 1)
+float avance() { return uApp > 0.5 ? clamp(uS / uD, 0.0, 1.0) : 1.0; }
 vec3 versYIQ(vec3 c){ return vec3(dot(c, vec3(.299,.587,.114)), dot(c, vec3(.596,-.274,-.322)), dot(c, vec3(.211,-.523,.312))); }
 vec3 versRGB(vec3 y){ return vec3(y.x + .956*y.y + .621*y.z, y.x - .272*y.y - .647*y.z, y.x - 1.106*y.y + 1.703*y.z); }
 void main(){
@@ -176,7 +194,9 @@ void main(){
     // la forme vit autour de son centre : elle respire, ses rayons ondulent vers l'extérieur
     vec2 q = (vUV - uCentre) * vec2(uAsp, 1.0);
     float r = length(q), th = atan(q.y, q.x), rn = r / uRayon;
-    float souffle = 1.0 + 0.045 * uVie * sin(TAU * uT);
+    th -= angleTourb(r);
+    float s = avance();
+    float souffle = (1.0 + 0.045 * uVie * sin(TAU * uT)) * mix(0.55, 1.0, smoothstep(0.08, 0.6, s));
     if (uMouv > 1.5) {
       float loin = smoothstep(0.2, 1.0, rn);
       th -= uVie * (0.11 * loin * sin(TAU * 2.0 * uT - rn * 7.0) + 0.035 * sin(TAU * uT));
@@ -189,23 +209,43 @@ void main(){
     }
     // cœur d'une lumière : il reste une source pure, le fond mouvant ne transparaît pas
     if (uLum > 0.5) c.rgb += vec3(1.0, 0.96, 0.86) * 0.55 * (1.0 - smoothstep(0.22, 0.5, rn));
+    // naissance : le cœur s'allume d'abord, puis les flammes et les rayons gagnent vers l'extérieur
+    if (uApp > 0.5) {
+      float front = mix(0.0, 3.2, smoothstep(0.1, 0.85, s));
+      c *= smoothstep(0.06, 0.4, s) * (1.0 - smoothstep(front - 0.3, front, rn));
+    }
     gl_FragColor = c; return;
   }
-  vec4 f = texture2D(uFlux, vUV);
-  vec4 p = texture2D(uP2, vUV);
+  vec2 uvR = tourne(vUV);
+  vec4 f = texture2D(uFlux, miroir(uvR));
+  vec4 p = texture2D(uP2, miroir(uvR));
   vec2 F = (f.rg * 2.0 - 1.0) * uAmp;
   float ph = uT * uCycles + p.r;
   float p0 = fract(ph), p1 = fract(ph + 0.5);
   float w = abs(p0 * 2.0 - 1.0);
-  vec3 c0 = texture2D(uFond, vUV - F * (p0 - 0.5)).rgb;
-  vec3 c1 = texture2D(uFond, vUV - F * (p1 - 0.5)).rgb;
+  vec3 c0 = texture2D(uFond, miroir(uvR - F * (p0 - 0.5))).rgb;
+  vec3 c1 = texture2D(uFond, miroir(uvR - F * (p1 - 0.5))).rgb;
   vec3 c = mix(c0, c1, w);
   vec3 y = versYIQ(c);
   float osc = mix(sin(TAU * (uT + p.g)), sin(TAU * (2.0 * uT + p.g)), p.b);
   float ang = uCol * f.b * 0.55 * osc + uIrid * f.a * 1.4 * sin(TAU * uT + y.x * 11.0 + p.g * 6.0);
   float ca = cos(ang), sa = sin(ang);
   y.yz = vec2(ca * y.y - sa * y.z, sa * y.y + ca * y.z) * (1.0 + 0.12 * uIrid * f.a * sin(TAU * 2.0 * uT + y.x * 7.0));
-  gl_FragColor = vec4(clamp(versRGB(y), 0.0, 1.0), 1.0);
+  vec3 sortie = versRGB(y);
+  if (uEclat > 0.0) {
+    // la lumière éclaire la matière : reflets des gouttes du côté du soleil, lueur qui s'étend
+    vec2 qs = (vUV - uCentre) * vec2(uAsp, 1.0);
+    float dist = length(qs), s = avance();
+    vec4 rel = texture2D(uRelief, miroir(uvR));
+    vec2 g = rel.gb * 2.0 - 1.0;
+    float a = angleTourb(dist); g = vec2(cos(a) * g.x - sin(a) * g.y, sin(a) * g.x + cos(a) * g.y);
+    float face = clamp(dot(normalize(g + 1e-4), -qs / (dist + 1e-4)) * 0.5 + 0.5, 0.0, 1.0);
+    float portee = 0.06 + 0.5 * smoothstep(0.15, 0.95, s);
+    float I = smoothstep(0.1, 0.55, s) * exp(-(dist / portee) * (dist / portee));
+    sortie *= 1.0 + 0.3 * uEclat * I * OR;
+    sortie += OR * uEclat * I * (0.18 + 2.4 * rel.r * (0.3 + 0.7 * face));
+  }
+  gl_FragColor = vec4(clamp(sortie, 0.0, 1.0), 1.0);
 }`;
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
@@ -214,9 +254,9 @@ gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shade
 gl.linkProgram(prog); gl.useProgram(prog);
 const U = n => gl.getUniformLocation(prog, n);
 const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode'),
-  lum: U('uLum'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
-const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture() };
-[['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3]].forEach(([n, i]) => gl.uniform1i(U(n), i));
+  lum: U('uLum'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
+const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture(), relief: gl.createTexture() };
+[['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3], ['uRelief', 4]].forEach(([n, i]) => gl.uniform1i(U(n), i));
 const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 0,1, 1,1]), gl.STATIC_DRAW);
 gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 2, gl.FLOAT, false, 0, 0);
@@ -303,10 +343,27 @@ async function definirPeinture(img, calqueImg, opts) {
   etat.image = toile(etat.W, etat.H); etat.image.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H);
   etat.calque = null;
   if (calqueImg) { etat.calque = toile(etat.W, etat.H); etat.calque.getContext('2d').drawImage(calqueImg, 0, 0, etat.W, etat.H); }
-  for (const id of ['b-cheval', 'champ-mouv', 'champ-vie', 'b-lumiere']) $(id).style.display = etat.calque ? '' : 'none';
+  for (const id of ['b-cheval', 'champ-mouv', 'champ-vie', 'b-lumiere', 'champ-eclat', 'b-apparition']) $(id).style.display = etat.calque ? '' : 'none';
   etat.cheval = true; $('b-cheval').classList.add('on');
   ajusterCadre();
   await analyser();
+}
+
+// relief : R = reflets (ce qui brille plus que son entourage), G/B = pente de la lumière
+function calculerRelief(img) {
+  const { W, H } = etat, N = W * H, d = img.data, lum = new Float32Array(N);
+  for (let i = 0; i < N; i++) lum[i] = 0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2];
+  const flou = Float32Array.from(lum); flouGauss(flou, W, H, 5, 1);
+  const lisse = Float32Array.from(lum); flouGauss(lisse, W, H, 1, 1);
+  const hp = new Float32Array(N); for (let i = 0; i < N; i++) hp[i] = Math.max(0, lum[i] - flou[i]);
+  const tri = Float32Array.from(hp.filter((v, i) => i % 37 === 0)).sort(), ref = Math.max(4, tri[Math.floor(tri.length * 0.985)]);
+  const out = new ImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, gx = lisse[Math.min(N - 1, i + 1)] - lisse[Math.max(0, i - 1)], gy = lisse[Math.min(N - 1, i + W)] - lisse[Math.max(0, i - W)];
+    const n = Math.hypot(gx, gy) + 1e-3;
+    out.data[i*4] = 255 * Math.min(1, hp[i] / ref); out.data[i*4+1] = 128 + 127 * gx / n; out.data[i*4+2] = 128 + 127 * gy / n; out.data[i*4+3] = 255;
+  }
+  return out;
 }
 
 // centre et rayon de la forme (pondérés par son opacité, ou par sa lumière)
@@ -353,6 +410,7 @@ async function analyserSansFilet() {
   }
   etat.fond = fond;
   chargerTexture(tex.fond, 0, fond, false);
+  chargerTexture(tex.relief, 4, calculerRelief(fond), false);
   // 2. réduction pour l'analyse
   const pc = toile(W, H); pc.getContext('2d').putImageData(fond, 0, 0);
   const ac = toile(Wa, Ha), ax = ac.getContext('2d'); ax.drawImage(pc, 0, 0, Wa, Ha);
@@ -497,6 +555,11 @@ function dessiner(ts) {
   gl.viewport(0, 0, etat.W, etat.H);
   gl.disable(gl.BLEND);
   gl.uniform1f(loc.T, T); gl.uniform1f(loc.cycles, +$('tempo').value);
+  gl.uniform1f(loc.S, T * etat.duree); gl.uniform1f(loc.D, etat.duree);
+  gl.uniform1f(loc.tourb, +$('tourbillon').value / 100 * 0.11);
+  gl.uniform1f(loc.app, etat.apparition ? 1 : 0);
+  gl.uniform1f(loc.eclat, etat.calque && etat.lumiere && etat.cheval ? +$('eclat').value / 100 * 1.4 : 0);
+  gl.uniform2f(loc.centre, etat.centre[0], etat.centre[1]); gl.uniform1f(loc.asp, etat.W / etat.H);
   gl.uniform1f(loc.amp, +$('ampleur').value / 100 * 0.06);
   gl.uniform1f(loc.col, +$('couleur').value / 100 * 1.6);
   gl.uniform1f(loc.irid, +$('irisation').value / 100 * 1.6);
@@ -598,13 +661,20 @@ $('b-lumiere').addEventListener('click', () => { etat.lumiere = !etat.lumiere; $
 async function exemple(nom) {
   etat.choisie = -1;
   if (nom === 'soleil') {
-    $('duree').value = 10; etat.duree = 10;
+    $('duree').value = 14; etat.duree = 14;
+    $('tourbillon').value = 38; $('eclat').value = 70; $('ampleur').value = 25; basculerApparition(true);
     await definirPeinture(await chargerImg('soleil-fond.jpg'), await chargerImg('soleil-lumiere.jpg'), { lumiere: true, mouv: 2 });
   } else {
     $('duree').value = 8; etat.duree = 8;
+    $('tourbillon').value = 0; $('ampleur').value = 65; basculerApparition(false);
     await definirPeinture(await chargerImg('equus-igneus.jpg'), await chargerImg('equus-calque.png'), { mouv: 0 });
   }
 }
+function basculerApparition(on) { etat.apparition = on; $('b-apparition').classList.toggle('on', on); }
+$('b-apparition').addEventListener('click', () => {
+  basculerApparition(!etat.apparition);
+  if (etat.apparition) { etat.t0 = performance.now(); message('Séquence : la lumière naît au début de chaque lecture, sur toute la durée.'); }
+});
 $('ex-equus').addEventListener('click', () => exemple('equus'));
 $('ex-soleil').addEventListener('click', () => exemple('soleil'));
 $('b-importer').addEventListener('click', () => $('fichier').click());
@@ -618,7 +688,7 @@ $('fichier-calque').addEventListener('change', async () => {
   const img = await chargerImg(URL.createObjectURL(f));
   etat.calque = toile(etat.W, etat.H); etat.calque.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H);
   etat.cheval = true; $('b-cheval').classList.add('on');
-  for (const id of ['b-cheval', 'champ-mouv', 'champ-vie', 'b-lumiere']) $(id).style.display = '';
+  for (const id of ['b-cheval', 'champ-mouv', 'champ-vie', 'b-lumiere', 'champ-eclat', 'b-apparition']) $(id).style.display = '';
   etat.choisie = -1; await analyser();
 });
 
