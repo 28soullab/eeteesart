@@ -112,6 +112,7 @@
         <option value="aube">Aube : la lumière monte, les gouttes s'ordonnent</option>
         <option value="eclosion">Éclosion : une onde dorée ordonne les gouttes</option>
         <option value="etabli">Établi : rayonnement et gravitation</option>
+        <option value="avenement">Avènement : toute la séquence, jusqu'à la lumière seule</option>
       </select></label>
     <button id="b-importer">Importer une peinture…</button>
     <input type="file" id="fichier" accept="image/*">
@@ -182,6 +183,7 @@ uniform sampler2D uFond, uFlux, uP2, uForme, uRelief;
 uniform float uT, uCycles, uAmp, uCol, uIrid, uMode, uMouv, uVie, uAsp, uRayon, uLum;
 uniform float uS, uD, uTourb, uApp, uEclat;
 uniform float uErr, uErrFixe, uTL, uDurL, uTO, uVit, uK;
+uniform float uErrN, uRad, uHappe, uTF, uDurF;
 uniform vec2 uCentre;
 const float TAU = 6.2831853;
 const vec3 OR = vec3(1.0, 0.76, 0.34);
@@ -204,7 +206,7 @@ float bruit3(vec3 p) {
 }
 vec2 errance(vec2 uv) {
   vec2 p = uv * vec2(uAsp, 1.0) * 9.0;
-  float a = TAU * uT; vec2 c = 1.6 * vec2(cos(a), sin(a)), c2 = 1.1 * vec2(cos(2.0 * a + 1.3), sin(2.0 * a + 1.3));
+  float a = TAU * uT * uErrN; vec2 c = 1.6 * vec2(cos(a), sin(a)), c2 = 1.1 * vec2(cos(2.0 * a + 1.3), sin(2.0 * a + 1.3));
   float dx = bruit3(vec3(p + c, 0.0)) + 0.5 * bruit3(vec3(p * 2.1 - c2 * 2.0, 3.7));
   float dy = bruit3(vec3(p - c.yx, 9.2)) + 0.5 * bruit3(vec3(p * 2.1 + c2.yx * 2.0, 5.1));
   return vec2(dx, dy) * 0.016 / vec2(uAsp, 1.0);
@@ -215,12 +217,23 @@ vec2 tourne(vec2 uv) {
   float zoom = uTourb > 0.0 ? 1.1 : 1.0;   // léger recadrage quand la matière tourne
   vec2 q = (uv - uCentre) * vec2(uAsp, 1.0) / zoom;
   float r = length(q), a = -angleTourb(r), ca = cos(a), sa = sin(a);
-  vec2 uvR = uCentre + vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y) / vec2(uAsp, 1.0);
+  vec2 qR = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
+  if (uHappe > 0.0) {
+    // certaines gouttes sont happées : par endroits, la matière glisse vers le centre
+    vec2 m0 = uCentre + qR / vec2(uAsp, 1.0);
+    float m = smoothstep(0.15, 0.6, bruit3(vec3(m0 * vec2(uAsp, 1.0) * 5.0, 2.3)));
+    float tau = doux(uS - tPassage(r)) - doux(-tPassage(r));
+    float tire = uHappe * m * 0.022 * tau * exp(-(r / 0.32) * (r / 0.32));
+    qR *= (r + tire) / (r + 1e-4);
+  }
+  vec2 uvR = uCentre + qR / vec2(uAsp, 1.0);
   float e = uErrFixe + uErr * (1.0 - ordre(r));
   return e > 0.0 ? uvR + errance(uvR) * e : uvR;
 }
 // apparition de la lumière au fil de la séquence (0 → 1)
 float avance() { return clamp((uS - uTL) / uDurL, 0.0, 1.0); }
+// final : la lumière grandit jusqu'à tout emplir (0 → 1)
+float fin() { return clamp((uS - uTF) / uDurF, 0.0, 1.0); }
 vec3 versYIQ(vec3 c){ return vec3(dot(c, vec3(.299,.587,.114)), dot(c, vec3(.596,-.274,-.322)), dot(c, vec3(.211,-.523,.312))); }
 vec3 versRGB(vec3 y){ return vec3(y.x + .956*y.y + .621*y.z, y.x - .272*y.y - .647*y.z, y.x - 1.106*y.y + 1.703*y.z); }
 void main(){
@@ -230,7 +243,8 @@ void main(){
     float r = length(q), th = atan(q.y, q.x), rn = r / uRayon;
     th -= angleTourb(r);
     float s = avance();
-    float souffle = (1.0 + 0.045 * uVie * sin(TAU * uT)) * mix(0.55, 1.0, smoothstep(0.08, 0.6, s));
+    float fF = fin();
+    float souffle = (1.0 + 0.045 * uVie * sin(TAU * uT)) * mix(0.55, 1.0, smoothstep(0.08, 0.6, s)) * (1.0 + 7.0 * fF * fF);
     if (uMouv > 1.5) {
       float loin = smoothstep(0.2, 1.0, rn);
       th -= uVie * (0.11 * loin * sin(TAU * 2.0 * uT - rn * 7.0) + 0.035 * sin(TAU * uT));
@@ -254,6 +268,12 @@ void main(){
   vec4 f = texture2D(uFlux, miroir(uvR));
   vec4 p = texture2D(uP2, miroir(uvR));
   vec2 F = (f.rg * 2.0 - 1.0) * uAmp;
+  if (uRad > 0.0) {
+    // à mesure que le mouvement s'ordonne, la matière s'écoule en rayons depuis le centre
+    vec2 qd = (uvR - uCentre) * vec2(uAsp, 1.0); float rd = length(qd);
+    vec2 dir = qd / (rd + 1e-4) / vec2(uAsp, 1.0);
+    F = mix(F, dir * length(F) * 1.3, uRad * ordre(rd));
+  }
   float ph = uT * uCycles + p.r;
   float p0 = fract(ph), p1 = fract(ph + 0.5);
   float w = abs(p0 * 2.0 - 1.0);
@@ -286,6 +306,14 @@ void main(){
     sortie *= 1.0 + 0.3 * uEclat * I * OR;
     sortie += OR * uEclat * I * (0.18 + 2.4 * rel.r * (0.3 + 0.7 * face));
   }
+  if (uTF < 1e3) {
+    // la lumière grandit depuis le centre jusqu'à ce qu'il n'y ait plus qu'elle
+    float fF = fin(), dist = length((vUV - uCentre) * vec2(uAsp, 1.0));
+    float R = mix(0.04, 1.35, pow(fF, 1.6));
+    float voile = (1.0 - smoothstep(R * 0.35, R, dist)) * smoothstep(0.0, 0.2, fF) + smoothstep(0.7, 1.0, fF);
+    vec3 clair = mix(vec3(1.0, 0.86, 0.55), vec3(1.0, 0.97, 0.9), smoothstep(0.4, 1.0, fF));
+    sortie = mix(sortie * (1.0 + 0.8 * fF * OR), clair, clamp(voile, 0.0, 1.0));
+  }
   gl_FragColor = vec4(clamp(sortie, 0.0, 1.0), 1.0);
 }`;
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -295,7 +323,7 @@ gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shade
 gl.linkProgram(prog); gl.useProgram(prog);
 const U = n => gl.getUniformLocation(prog, n);
 const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode'),
-  lum: U('uLum'), err: U('uErr'), errFixe: U('uErrFixe'), TL: U('uTL'), durL: U('uDurL'), TO: U('uTO'), vit: U('uVit'), K: U('uK'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
+  lum: U('uLum'), err: U('uErr'), errFixe: U('uErrFixe'), TL: U('uTL'), durL: U('uDurL'), TO: U('uTO'), vit: U('uVit'), K: U('uK'), errN: U('uErrN'), rad: U('uRad'), happe: U('uHappe'), TF: U('uTF'), durF: U('uDurF'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
 const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture(), relief: gl.createTexture() };
 [['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3], ['uRelief', 4]].forEach(([n, i]) => gl.uniform1i(U(n), i));
 const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -604,7 +632,10 @@ function dessiner(ts) {
   if (sc) {
     gl.uniform1f(loc.err, sc.err); gl.uniform1f(loc.errFixe, sc.errFixe); gl.uniform1f(loc.TL, sc.TL); gl.uniform1f(loc.durL, sc.durL);
     gl.uniform1f(loc.TO, sc.TO); gl.uniform1f(loc.vit, sc.vit); gl.uniform1f(loc.K, sc.K);
+    gl.uniform1f(loc.errN, sc.errN || 1); gl.uniform1f(loc.rad, sc.rad || 0); gl.uniform1f(loc.happe, sc.happe || 0);
+    gl.uniform1f(loc.TF, sc.TF ?? 1e4); gl.uniform1f(loc.durF, sc.durF || 1);
   } else {
+    gl.uniform1f(loc.errN, 1); gl.uniform1f(loc.rad, 0); gl.uniform1f(loc.happe, 0); gl.uniform1f(loc.TF, 1e4); gl.uniform1f(loc.durF, 1);
     gl.uniform1f(loc.err, 0); gl.uniform1f(loc.errFixe, +$('errance').value / 100);
     gl.uniform1f(loc.TL, etat.apparition ? 0 : -100); gl.uniform1f(loc.durL, etat.duree);
     gl.uniform1f(loc.TO, 0); gl.uniform1f(loc.vit, 0); gl.uniform1f(loc.K, 0.3);
@@ -727,12 +758,15 @@ const SCENARIOS = {
   aube:     { nom: 'Aube',     D: 18, err: 1, errFixe: 0, TL: 2.5, durL: 11, TO: 7, vit: 0, K: 3, tourb: 45, eclat: 70, forme: true },
   eclosion: { nom: 'Éclosion', D: 16, err: 1, errFixe: 0, TL: 3.5, durL: 4, TO: 3.2, vit: 0.1, K: 0.9, tourb: 45, eclat: 85, forme: true },
   etabli:   { nom: 'Établi',   D: 20, err: 0, errFixe: 0, TL: -100, durL: 1, TO: -100, vit: 0, K: 0.5, tourb: 45, eclat: 70, forme: true },
+  // séquence complète : errance, lumière qui émerge, ordre et gravitation, plénitude, tout devient lumière
+  avenement: { nom: 'Avènement', D: 28, err: 1.3, errFixe: 0.3, errN: 2, TL: 6, durL: 13, TO: 10, vit: 0, K: 2.5, tourb: 100, eclat: 85, forme: true,
+               amp: 60, rad: 1, happe: 1, TF: 21.5, durF: 6.5 },
 };
 function choisirScenario(nom) {
   etat.scenario = SCENARIOS[nom] ? nom : 'libre'; $('scenario').value = etat.scenario;
   const sc = SCENARIOS[nom]; if (!sc) return;
   etat.duree = sc.D; $('duree').value = sc.D;
-  $('tourbillon').value = sc.tourb; $('eclat').value = sc.eclat; $('mouv-forme').value = 2;
+  $('tourbillon').value = sc.tourb; $('eclat').value = sc.eclat; if (sc.amp) $('ampleur').value = sc.amp; $('mouv-forme').value = 2;
   etat.cheval = sc.forme; $('b-cheval').classList.toggle('on', sc.forme);
   etat.t0 = performance.now(); tPause = 0;
 }
