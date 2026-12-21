@@ -189,7 +189,7 @@ const vec3 OR = vec3(1.0, 0.76, 0.34);
 // scénario : la lumière naît à uTL (sur uDurL s) ; les gouttes s'ordonnent à partir de uTO,
 // d'un coup ou de proche en proche depuis le centre (vitesse uVit), puis gravitent.
 float tPassage(float r) { return uTO + (uVit > 0.0 ? r / uVit : 0.0); }
-float doux(float x) { return uK * log(1.0 + exp(clamp(x / uK, -30.0, 30.0))); }
+float doux(float x) { float y = x / uK; return y > 20.0 ? x : (y < -20.0 ? 0.0 : uK * log(1.0 + exp(y))); }
 float ordre(float r) { return smoothstep(-uK, uK, uS - tPassage(r)); }
 float angleTourb(float r) {
   float tp = tPassage(r);
