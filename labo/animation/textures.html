@@ -50,12 +50,17 @@
   label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
   input[type=range] { accent-color: var(--accent); width: 100px; }
   input[type=file] { display: none; }
+  .liste-photos { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .liste-photos button { display: inline-flex; align-items: center; gap: .45rem; padding: .3rem .85rem .3rem .3rem; }
+  .liste-photos button img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+  .liste-photos button.on { background: #2a2616; color: var(--accent); border-color: var(--accent); }
+  .liste-photos small { color: var(--doux); }
   #matieres { display: flex; flex-wrap: wrap; gap: .4rem; }
   #matieres button { display: inline-flex; align-items: center; gap: .45rem; padding: .35rem .85rem .35rem .4rem; }
   #matieres button i { width: 24px; height: 24px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); }
   #matieres button.on { background: #2a2616; color: var(--accent); }
-  .pinceau-seul { display: none; } body.pinceau .pinceau-seul { display: inline-flex; }
-  .couleur-seul { display: none; } body.zone-couleur .couleur-seul { display: inline-flex; }
+  body:not(.pinceau) .pinceau-seul { display: none !important; }
+  body:not(.zone-couleur) .couleur-seul { display: none !important; }
   #pastille { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); display: inline-block; }
   body.vivant header, body.vivant footer { display: none; }
 </style>
@@ -79,6 +84,7 @@
 <footer>
   <details><summary>Mode d'emploi</summary>
     <p class="aide">Choisis une <b>matière</b> : elle est calculée (aucune image toute faite), avec son relief, ses reflets et sa lumière qui bouge. <b>Couvre</b> la pose sur l'œuvre, comme un émail ou une feuille d'or ; <b>Glacis</b> la mêle à la peinture, qui garde ses couleurs et prend le brillant, les craquelures, l'irisation de la matière. Le curseur <b>Couleurs</b> va des couleurs de la matière à celles de l'œuvre ; <b>Relief de l'œuvre</b> fait ressortir les coups de pinceau sous la matière.</p>
+    <p class="aide"><b>Matières réelles</b> : bois et pierres photographiés (scans libres), et tes propres photos de matière (un bois, une pierre, un émail, un tissu…). Photographie bien de face, en lumière douce et égale : l'outil rend la photo raccordable sans couture, en retire les ombres de la prise de vue et en tire le relief ; la lumière de l'atelier fait le reste.</p>
     <p class="aide"><b>Où</b> : partout, dans les clairs, dans les sombres, sur une couleur que tu touches dans l'image, ou au <b>pinceau</b> (peins là où l'or doit aller). La lumière peut tourner, se balancer, ou suivre ton doigt. « Garder pour la projection » envoie l'œuvre texturée, vivante, dans Projection. Une œuvre gardée de Matière ou Forme reste animée sous la texture.</p>
   </details>
   <div class="rang">
@@ -92,6 +98,13 @@
   <div class="rang">
     <span class="titre-rang">Matière</span>
     <div id="matieres"></div>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Réelles</span>
+    <div id="photos" class="liste-photos"></div>
+    <button id="b-photo" class="principal">+ Matière photographiée…</button>
+    <input type="file" id="fichier-photo" accept="image/*">
+    <button id="b-photo-suppr" class="danger" style="display:none">Retirer cette matière</button>
   </div>
   <div class="rang">
     <span class="titre-rang">Réglages</span>
@@ -167,7 +180,7 @@ const gl = glCanvas.getContext('webgl', { premultipliedAlpha: false, alpha: fals
 const VS = 'attribute vec2 aPos; varying vec2 vUV; void main(){ vUV = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5); gl_Position = vec4(aPos, 0.0, 1.0); }';
 const FS = `precision highp float;
 varying vec2 vUV;
-uniform sampler2D uArt, uMasque;
+uniform sampler2D uArt, uMasque, uPA, uPC;   // uPA, uPC : couleur et carte (relief, rugosité, métal) d'une matière photographiée
 uniform vec2 uRes;
 uniform float uAsp, uGraine, uNu;
 uniform int uMat;
@@ -204,6 +217,7 @@ float gouttes(vec2 p, float presence) {
   }
   return h;
 }
+float lum(vec3 c);
 struct M { float h; vec3 a; float metal; float rough; float irid; float film; float extra; };
 M matiere(vec2 p) {
   M m; m.metal = 0.0; m.irid = 0.0; m.film = 0.0; m.extra = 0.0;
@@ -283,6 +297,15 @@ M matiere(vec2 p) {
     float ecrase = fbm(p * 1.2 + fbm(p * 0.6) * (0.6 + 1.6 * uUsure));
     m.h = ecrase * 0.9 + vn(p * 140.0) * 0.03;
     m.a = uCol; m.rough = 1.0; m.extra = 1.0;
+  } else if (uMat == 9) {     // matière photographiée : la photo donne la couleur, sa carte le relief et le brillant
+    vec2 q = p * 0.32 + uGraine * vec2(0.13, 0.29);
+    // deux lectures décalées, mêlées par plages, pour que la répétition ne se voie pas
+    vec2 q2 = q + vec2(0.5, 0.37);
+    float w = smoothstep(0.38, 0.62, fbm(q * 0.6 + 11.0));
+    vec3 a = mix(texture2D(uPA, q).rgb, texture2D(uPA, q2).rgb, w);
+    vec4 c = mix(texture2D(uPC, q), texture2D(uPC, q2), w);
+    m.a = mix(a, lum(a) * uCol / max(0.2, lum(uCol)), uUsure);
+    m.h = c.r; m.rough = c.g; m.metal = c.b;
   } else {                    // nacre : strates ondulées, interférences colorées
     float w = fbm(p * 0.8);
     float bande = sin(6.2831 * (w * (5.0 + 6.0 * uUsure) + fbm(p * 3.0) * 0.35));
@@ -369,15 +392,21 @@ const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, 
 if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
 gl.useProgram(prog);
 const U = {}; ['uArt', 'uMasque', 'uRes', 'uAsp', 'uGraine', 'uNu', 'uMat', 'uCol', 'uEch', 'uRelief', 'uBrill', 'uIrid', 'uUsure', 'uMode', 'uTeinte', 'uReliefO', 'uForce',
-  'uZone', 'uTol', 'uInv', 'uZoneCol', 'uL', 'uInt', 'uAz'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  'uZone', 'uTol', 'uInv', 'uZoneCol', 'uL', 'uInt', 'uAz', 'uPA', 'uPC'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const aPos = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-gl.uniform1i(U.uArt, 0); gl.uniform1i(U.uMasque, 1);
+gl.uniform1i(U.uArt, 0); gl.uniform1i(U.uMasque, 1); gl.uniform1i(U.uPA, 2); gl.uniform1i(U.uPC, 3);
 function texture(unite) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); return t; }
-const texArt = texture(0), texMasque = texture(1);
+const texArt = texture(0), texMasque = texture(1), texPA = texture(2), texPC = texture(3);
+function chargerRepete(t, unite, src) {   // texture carrée en puissance de deux, répétée, avec mipmaps
+  gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D);
+}
 function charger(t, unite, src) { gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); }
 
 /* ------------------------------------------------------------ État */
@@ -457,9 +486,11 @@ function dessiner(ts) {
     gl.viewport(0, 0, etat.W, etat.H);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texArt);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texMasque);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texPA);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texPC);
     gl.uniform2f(U.uRes, etat.W, etat.H); gl.uniform1f(U.uAsp, etat.W / etat.H);
     gl.uniform1f(U.uGraine, etat.graine); gl.uniform1f(U.uNu, etat.nu ? 1 : 0);
-    gl.uniform1i(U.uMat, etat.mat); gl.uniform3fv(U.uCol, hexVers($('couleur').value));
+    gl.uniform1i(U.uMat, etat.photo ? 9 : etat.mat); gl.uniform3fv(U.uCol, hexVers($('couleur').value));
     gl.uniform1f(U.uEch, 1 + val('echelle') / 100 * 14); gl.uniform1f(U.uRelief, val('relief') / 100 * 2);
     gl.uniform1f(U.uBrill, val('brillance') / 100); gl.uniform1f(U.uIrid, val('irisation') / 100 * (1 + 0.6 * V.m * V.k)); gl.uniform1f(U.uUsure, val('usure') / 100);
     gl.uniform1f(U.uMode, +$('mode').value); gl.uniform1f(U.uTeinte, val('teinte') / 100); gl.uniform1f(U.uReliefO, val('relief-oeuvre') / 100 * 2); gl.uniform1f(U.uForce, val('force') / 100);
@@ -541,16 +572,121 @@ const finPeinture = () => { peinture = null; };
 ov.addEventListener('pointerup', finPeinture); ov.addEventListener('pointercancel', finPeinture);
 ov.addEventListener('pointerleave', () => { etat.curseur = null; });
 
+/* ------------------------------------------------------------ Matières photographiées */
+// catalogue : scans libres (bois, pierres) livrés avec l'atelier ; perso : tes photos, gardées dans la bibliothèque
+let catalogue = [], persos = [];
+const T_PHOTO = 1024;
+function flouBoite(v, W, H, r) {   // flou rapide (trois boîtes ≈ gaussien), sur place
+  const t = new Float32Array(v.length);
+  for (let passe = 0; passe < 3; passe++) {
+    for (let y = 0; y < H; y++) { let s = 0; const o = y * W;
+      for (let x = -r; x <= r; x++) s += v[o + ((x + W) % W)];
+      for (let x = 0; x < W; x++) { t[o + x] = s / (2 * r + 1); s += v[o + ((x + r + 1) % W)] - v[o + ((x - r + W) % W)]; } }
+    for (let x = 0; x < W; x++) { let s = 0;
+      for (let y = -r; y <= r; y++) s += t[((y + H) % H) * W + x];
+      for (let y = 0; y < H; y++) { v[y * W + x] = s / (2 * r + 1); s += t[((y + r + 1) % H) * W + x] - t[((y - r + H) % H) * W + x]; } }
+  }
+  return v;
+}
+// une photo de matière devient une texture raccordable : recadrage carré, ombres de prise de vue retirées,
+// raccord sans couture (mêlée à elle-même décalée d'une demi-largeur), relief et rugosité tirés de la photo
+function preparerPhoto(img) {
+  const N = T_PHOTO, c = toile(N, N), x = c.getContext('2d');
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, cote = Math.min(w, h);
+  x.drawImage(img, (w - cote) / 2, (h - cote) / 2, cote, cote, 0, 0, N, N);
+  const d = x.getImageData(0, 0, N, N), px = d.data, n = N * N;
+  // 1. lumière égale : on divise par la luminosité à grande échelle
+  const L = new Float32Array(n); for (let i = 0; i < n; i++) L[i] = 0.299 * px[i*4] + 0.587 * px[i*4+1] + 0.114 * px[i*4+2] + 1;
+  const big = flouBoite(Float32Array.from(L), N, N, 64); let moy = 0; for (let i = 0; i < n; i++) moy += big[i]; moy /= n;
+  for (let i = 0; i < n; i++) { const k = Math.pow(moy / big[i], 0.8); for (let c2 = 0; c2 < 3; c2++) px[i*4+c2] = Math.min(255, px[i*4+c2] * k); }
+  // 2. raccord : l'image décalée d'une demi-largeur a ses coutures au centre ; on la garde près des bords
+  const src = new Uint8ClampedArray(px), H2 = N >> 1;
+  for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) {
+    const ex = Math.abs(xx / N - 0.5) * 2, ey = Math.abs(y / N - 0.5) * 2, e = Math.max(ex, ey);
+    const wgt = Math.min(1, Math.max(0, (e - 0.55) / 0.4)); const ws = wgt * wgt * (3 - 2 * wgt);
+    const i = (y * N + xx) * 4, j = (((y + H2) % N) * N + ((xx + H2) % N)) * 4;
+    for (let c2 = 0; c2 < 3; c2++) px[i + c2] = src[i + c2] * (1 - ws) + src[j + c2] * ws;
+  }
+  x.putImageData(d, 0, 0);
+  // 3. relief : détails de la luminosité (passe-haut), adoucis ; rugosité : plus rugueux dans les creux
+  for (let i = 0; i < n; i++) L[i] = 0.299 * px[i*4] + 0.587 * px[i*4+1] + 0.114 * px[i*4+2];
+  const bas = flouBoite(Float32Array.from(L), N, N, 24), fin = flouBoite(Float32Array.from(L), N, N, 1);
+  const hp = new Float32Array(n); for (let i = 0; i < n; i++) hp[i] = fin[i] - bas[i];
+  const tri = Float32Array.from(hp.filter((_, i) => i % 53 === 0)).sort(), lo = tri[Math.floor(tri.length * 0.02)], hi = tri[Math.floor(tri.length * 0.98)];
+  const carte = toile(N, N), cx = carte.getContext('2d'), cd = cx.createImageData(N, N);
+  for (let i = 0; i < n; i++) {
+    const hh = Math.min(1, Math.max(0, (hp[i] - lo) / Math.max(1, hi - lo)));
+    cd.data[i*4] = hh * 255; cd.data[i*4+1] = (0.45 + 0.35 * (1 - hh)) * 255; cd.data[i*4+2] = 0; cd.data[i*4+3] = 255;
+  }
+  cx.putImageData(cd, 0, 0);
+  return { albedo: c, carte };
+}
+async function chargerCatalogue() {
+  try { const r = await fetch('matieres/catalogue.json'); if (r.ok) catalogue = await r.json(); } catch (e) { catalogue = []; }
+}
+async function chargerPersos() {
+  try { persos = (await Bibliotheque.lister()).filter(o => o.type === 'photo'); } catch (e) { persos = []; }
+}
+function majPhotos() {
+  const box = $('photos'); box.innerHTML = '';
+  const ajouter = (cle, nom, vignette, famille) => {
+    const b = document.createElement('button'); b.innerHTML = `<img src="${vignette}" alt="">${nom}${famille ? ' <small>' + famille + '</small>' : ''}`;
+    b.classList.toggle('on', etat.photo === cle); b.onclick = () => choisirPhoto(cle); box.appendChild(b);
+  };
+  for (const m of catalogue) ajouter('cat:' + m.cle, m.nom, m.vignette || m.albedo, m.famille);
+  for (const o of persos) ajouter('perso:' + o.id, o.nom, o.vignette, 'ma photo');
+  if (!catalogue.length && !persos.length) { const s = document.createElement('span'); s.className = 'champ'; s.textContent = 'Aucune pour l\'instant : importe une photo de matière.'; box.appendChild(s); }
+  $('b-photo-suppr').style.display = etat.photo && etat.photo.startsWith('perso:') ? '' : 'none';
+}
+async function choisirPhoto(cle, garderReglages = false) {
+  let albedo, carte, reg = {};
+  if (cle.startsWith('cat:')) {
+    const m = catalogue.find(x => x.cle === cle.slice(4)); if (!m) throw new Error('matière absente du catalogue');
+    [albedo, carte] = await Promise.all([chargerImg(m.albedo), chargerImg(m.carte)]); reg = m;
+  } else {
+    const o = await Bibliotheque.lire(cle.slice(6)); if (!o) throw new Error('matière absente de la bibliothèque');
+    [albedo, carte] = await Promise.all([chargerImg(URL.createObjectURL(o.albedo)), chargerImg(URL.createObjectURL(o.carte))]); reg = o.reglages || {};
+  }
+  chargerRepete(texPA, 2, albedo); chargerRepete(texPC, 3, carte);
+  etat.photo = cle; etat.nomPhoto = reg.nom || (persos.find(o => 'perso:' + o.id === cle) || {}).nom || 'matière';
+  if (!garderReglages) {
+    $('couleur').value = '#ffffff'; $('usure').value = 0; $('irisation').value = 0;
+    $('echelle').value = reg.ech || 35; $('brillance').value = reg.brill !== undefined ? reg.brill : 45; $('relief').value = reg.relief || 45;
+  }
+  $('nom-usure').textContent = 'Teinte'; majMatieres(); majPhotos();
+}
+$('b-photo').onclick = () => $('fichier-photo').click();
+$('fichier-photo').onchange = async () => {
+  const f = $('fichier-photo').files[0]; $('fichier-photo').value = ''; if (!f) return;
+  $('attente').textContent = 'Préparation de la matière…'; $('attente').classList.add('visible');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const { albedo, carte } = preparerPhoto(await chargerImg(URL.createObjectURL(f)));
+    const nom = f.name.replace(/\.[^.]+$/, '').slice(0, 40);
+    const id = await Bibliotheque.garder({ nom, type: 'photo', vignette: Bibliotheque.vignette(albedo, 96),
+      albedo: await Bibliotheque.versBlob(albedo, 'image/jpeg', 0.92), carte: await Bibliotheque.versBlob(carte, 'image/png'), reglages: { nom } });
+    await chargerPersos(); await choisirPhoto('perso:' + id);
+    message('Matière prête. Règle l\'échelle et le relief, et la brillance selon qu\'elle est polie ou brute.');
+  } catch (e) { console.warn(e); message('Cette photo n\'a pas pu devenir une matière (' + (e && e.message || e) + ').'); }
+  if (etat.W && (!etat.vivant || etat.vivantPret)) $('attente').classList.remove('visible');
+};
+$('b-photo-suppr').onclick = async () => {
+  if (!etat.photo || !etat.photo.startsWith('perso:')) return;
+  if (Date.now() - (etat.supprT || 0) > 3000) { etat.supprT = Date.now(); message('Touche encore pour retirer cette matière de la bibliothèque.'); return; }
+  await Bibliotheque.retirer(etat.photo.slice(6)); etat.photo = null; await chargerPersos(); choisirMatiere(etat.mat); majPhotos();
+};
+
 /* ------------------------------------------------------------ Interface */
 function majMatieres() {
   const box = $('matieres'); box.innerHTML = '';
   MATIERES.forEach((m, i) => {
     const b = document.createElement('button'); b.innerHTML = `<i style="background:${m.couleur}"></i>${m.nom}`;
-    b.classList.toggle('on', i === etat.mat); b.onclick = () => choisirMatiere(i); box.appendChild(b);
+    b.classList.toggle('on', !etat.photo && i === etat.mat); b.onclick = () => choisirMatiere(i); box.appendChild(b);
   });
 }
 function choisirMatiere(i, garderReglages = false) {
   etat.mat = i; const m = MATIERES[i];
+  if (etat.photo) { etat.photo = null; if (typeof majPhotos === 'function') majPhotos(); }
   // le nom proposé suit la matière tant qu'on ne l'a pas changé soi-même
   const n = $('nom-oeuvre').value, ancien = MATIERES.find(x => n.endsWith(' — ' + x.nom.toLowerCase()));
   if (ancien) $('nom-oeuvre').value = n.slice(0, n.length - ancien.nom.length) + m.nom.toLowerCase();
@@ -607,10 +743,11 @@ $('fichier').onchange = async () => {
 
 /* ------------------------------------------------------------ Sorties */
 const REGLAGES = ['couleur', 'echelle', 'relief', 'brillance', 'irisation', 'usure', 'mode', 'teinte', 'relief-oeuvre', 'force', 'zone', 'tolerance', 'mouvement', 'angle', 'hauteur', 'intensite', 'duree'];
-function lireReglages() { const r = { mat: etat.mat, graine: etat.graine, inv: etat.inv, zoneCol: etat.zoneCol }; for (const id of REGLAGES) r[id] = $(id).value; return r; }
+function lireReglages() { const r = { mat: etat.mat, photo: etat.photo || null, graine: etat.graine, inv: etat.inv, zoneCol: etat.zoneCol }; for (const id of REGLAGES) r[id] = $(id).value; return r; }
 function appliquerReglages(r) {
   choisirMatiere(r.mat, true); for (const id of REGLAGES) if (r[id] !== undefined) $(id).value = r[id];
   $('nom-usure').textContent = MATIERES[etat.mat].usure;
+  if (r.photo) choisirPhoto(r.photo, true).catch(e => message('La matière photographiée de cette œuvre est introuvable.'));
   etat.graine = r.graine || 0; etat.inv = !!r.inv; $('b-inverser').classList.toggle('on', etat.inv);
   etat.zoneCol = r.zoneCol || [0.5, 0.5, 0.5]; $('pastille').style.background = `rgb(${etat.zoneCol.map(v => Math.round(v * 255)).join(',')})`;
   majZone();
@@ -669,6 +806,7 @@ window.atelierVivant = {
 /* ------------------------------------------------------------ Démarrage */
 (async () => {
   majMatieres(); choisirMatiere(0); majZone();
+  await Promise.all([chargerCatalogue(), chargerPersos()]); majPhotos();
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('biblio:')) document.body.classList.add('vivant');
   await majSources('ex:equus');

@@ -806,7 +806,7 @@ function majSources() {
   for (const [id, im] of imports) sel.add(new Option('Import — ' + im.nom, 'imp:' + id));
 }
 async function majBiblio() {
-  try { const l = await Bibliotheque.lister(); biblio.clear(); for (const o of l) biblio.set(o.id, o); } catch (e) { return; }
+  try { const l = await Bibliotheque.lister(); biblio.clear(); for (const o of l) if (o.type !== 'photo') biblio.set(o.id, o); } catch (e) { return; }
   if (!SORTIE) { const v = $('source').value; majSources(); if ([...$('source').options].some(o => o.value === v)) $('source').value = v; }
 }
 Bibliotheque.surChangement(majBiblio);
