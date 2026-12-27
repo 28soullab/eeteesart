@@ -39,11 +39,16 @@
   .rang { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   .titre-rang { font-family: 'Cormorant Garamond', serif; font-style: italic; color: var(--accent); font-size: 1.05rem; min-width: 5.5rem; }
   .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .2rem; }
+  #mode-emploi summary { cursor: pointer; color: var(--accent); font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 1.05rem; }
+  #mode-emploi p { margin: .35rem 0; }
   .aide { color: var(--doux); font-size: .88rem; margin: 0; line-height: 1.4; }
   label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
   input[type=range] { accent-color: var(--accent); width: 100px; }
   input[type=file] { display: none; }
   #surfaces { display: flex; flex-wrap: wrap; gap: .4rem; }
+  #scenes { display: flex; flex-wrap: wrap; gap: .4rem; }
+  #scenes button.on { background: var(--accent2); color: #08130f; border-color: var(--accent2); }
+  #scenes button.cible, button.cible { outline: 2px dashed var(--accent); outline-offset: 2px; }
   #surfaces button.on { background: #2a2616; color: var(--accent); border-color: var(--accent); }
   .groupe { display: inline-flex; border: 1px solid var(--ligne); border-radius: 999px; overflow: hidden; }
   .groupe button { border: 0; border-radius: 0; }
@@ -82,8 +87,11 @@
 <div id="sources-cachees"></div>
 
 <footer>
-  <p class="aide">Avec le <b>micro</b>, la musique entre dans les œuvres vivantes : les basses font couler et tourner la matière, les médiums changent les couleurs, les aigus font scintiller la lumière (dosage : « Réaction au son »). L'<b>onde</b> part sur un geste (touche O) ou toute seule sur les drops.</p>
+  <details id="mode-emploi"><summary>Mode d'emploi</summary>
   <p class="aide">Le cadre noir, c'est l'image projetée. Ajoute une <b>surface</b> et choisis ce qu'elle montre. En mode <b>Coins</b>, tire les quatre coins pour la caler en perspective et l'intérieur pour la déplacer. En mode <b>Grille</b>, tire les points pour épouser un rideau ou un volume. En mode <b>Masque</b>, touche pour poser les points d'une forme à cacher (ou à garder), puis ferme-la. La <b>mire</b> aide à caler.</p>
+  <p class="aide">Une <b>scène</b> garde tout ce qui est à l'écran (surfaces, calages, masques, réglages). Touche une scène pour y aller en fondu, ou les touches 1 à 9, espace pour la suivante. <b>Enchaîner seul</b> passe à la suivante après sa durée, en secondes ou en mesures calées sur le tempo (détecté au micro ou tapé avec T). Un contrôleur <b>MIDI</b> peut déclencher scènes et onde : « Apprendre », touche un bouton, puis frappe le pad.</p>
+  <p class="aide">Avec le <b>micro</b>, la musique entre dans les œuvres vivantes : les basses font couler et tourner la matière, les médiums changent les couleurs, les aigus font scintiller la lumière (dosage : « Réaction au son »). L'<b>onde</b> part sur un geste (touche O) ou toute seule sur les drops.</p>
+  </details>
   <div class="rang">
     <span class="titre-rang">Surfaces</span>
     <button id="b-ajouter" class="principal">+ Surface</button>
@@ -115,6 +123,23 @@
     <button id="b-masque-fermer" class="masque-seul principal">Fermer la forme</button>
     <button id="b-masque-annuler" class="masque-seul">Annuler le point</button>
     <button id="b-masque-suppr" class="masque-seul danger">Retirer le dernier masque</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Scènes</span>
+    <button id="b-scene-nouvelle" class="principal">+ Garder comme scène</button>
+    <div id="scenes"></div>
+    <button id="b-scene-maj">Mettre à jour</button>
+    <input id="scene-nom" type="text" maxlength="40" placeholder="nom de la scène" style="width:9em;font:inherit;background:var(--fond);color:var(--texte);border:1px solid var(--ligne);border-radius:8px;padding:.4rem .5rem;-webkit-user-select:text;user-select:text">
+    <button id="b-scene-suppr" class="danger">Retirer</button>
+    <div class="sep"></div>
+    <label class="champ">Fondu <input type="range" id="fondu" min="0" max="100" value="25"> <span id="fondu-v">2,5 s</span></label>
+    <button id="b-auto">Enchaîner seul</button>
+    <label class="champ">Durée <input type="number" id="scene-duree" min="1" max="999" value="30" style="width:4.2em;font:inherit;background:var(--fond);color:var(--texte);border:1px solid var(--ligne);border-radius:8px;padding:.35rem"></label>
+    <select id="scene-unite"><option value="s">secondes</option><option value="m">mesures (tempo)</option></select>
+    <span class="champ" id="tempo-v">— BPM</span>
+    <button id="b-tap">Tap (T)</button>
+    <button id="b-midi">MIDI</button>
+    <button id="b-apprendre">Apprendre</button>
   </div>
   <div class="rang">
     <span class="titre-rang">Projecteurs</span>
@@ -166,6 +191,8 @@ let st = {
   format: '16:9', noir: false, epoch: Date.now(), sel: 0, mireGlobale: false,
   sorties: { n: 1, rec: 0.15, gamma: 2.2 },
   surfaces: [],
+  scenes: [], sceneActive: -1, sceneT0: 0, fondu: 2.5, avant: null, fonduT0: 0,
+  auto: false, unite: 's', tempo: { bpm: 0, t0: 0 }, midi: {},
 };
 let edition = 'coins';           // coins | grille | masque (propre à cette fenêtre)
 let masqueEnCours = [];          // points de la forme en train d'être posée
@@ -391,7 +418,7 @@ function majSource(s, T) {
 }
 
 /* ------------------------------------------------- Son (micro) : basses, médiums, aigus */
-const son = { on: false, niveau: 0, b: 0, m: 0, a: 0, an: null, hist: [], dernierDrop: 0, moy: null, pic: null, t: 0 };
+const son = { on: false, niveau: 0, b: 0, m: 0, a: 0, an: null, hist: [], dernierDrop: 0, moy: null, pic: null, t: 0, attaques: [], arme: true };
 async function basculerMicro() {
   if (son.on) { son.on = false; son.stream.getTracks().forEach(t => t.stop()); $('b-micro').classList.remove('on'); return; }
   try {
@@ -420,6 +447,8 @@ function lireSon() {
   const lisse = (ancien, x) => x > ancien ? ancien + (x - ancien) * 0.6 : ancien * Math.exp(-dt / 0.18);
   son.b = lisse(son.b, v[0]); son.m = lisse(son.m, v[1]); son.a = lisse(son.a, v[2]);
   son.niveau = Math.min(1, son.b * 0.6 + son.m * 0.3 + son.a * 0.2);
+  // attaques des basses, pour le tempo
+  if (son.arme && v[0] > 0.6) { son.arme = false; estimerTempo(Date.now()); } else if (v[0] < 0.3) son.arme = true;
   // drop : les basses frappent fort après un passage plus calme
   const now = performance.now();
   son.hist.push([now, v[0]]); while (son.hist.length && now - son.hist[0][0] > 2500) son.hist.shift();
@@ -448,13 +477,13 @@ function tailleCadre() {
 }
 const MIRE_GLOBALE = { id: '__mire', src: 'mire', q: [[0, 0], [1, 0], [1, 1], [0, 1]], op: 1, mode: 'normal', son: 0, doux: 0, grille: grilleVide(2), masques: [] };
 let dernierEnvoiSon = 0;
-function dessinerSurface(s, src, region) {
+function dessinerSurface(s, src, region, fac = 1) {
   const c = maillage(s), m = masqueDe(s, c);
   gl.bindBuffer(gl.ARRAY_BUFFER, c.vb);
   gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 16, 0);
   gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 16, 8);
   const r = s.son * son.niveau;
-  gl.uniform1f(L.uOp, s.op); gl.uniform1f(L.uDoux, s.doux * 0.25);
+  gl.uniform1f(L.uOp, s.op * fac); gl.uniform1f(L.uDoux, s.doux * 0.25);
   gl.uniform1f(L.uGain, 1 + 0.55 * r); gl.uniform1f(L.uSouffle, 1 + 0.035 * r);
   gl.uniform1f(L.uMire, src.kind === 'mire' ? 1 : 0);
   // proportions de la surface à l'écran, pour que le cercle de la mire reste rond
@@ -476,7 +505,7 @@ function dessiner() {
   tailleCadre();
   const T = (Date.now() - st.epoch) / 1000;
   if (!SORTIE) {
-    lireSon();
+    lireSon(); enchainement();
     const n = $('niveau').children; n[0].style.width = (son.b * 33).toFixed(0) + '%'; n[1].style.width = (son.m * 33).toFixed(0) + '%'; n[2].style.width = (son.a * 33).toFixed(0) + '%';
     if (canal && performance.now() - dernierEnvoiSon > 33) { canal.postMessage({ type: 'son', v: son.niveau, b: son.b, m: son.m, a: son.a }); dernierEnvoiSon = performance.now(); }
   }
@@ -487,11 +516,22 @@ function dessiner() {
     gl.useProgram(prog); gl.enable(gl.BLEND);
     gl.uniform1f(L.uX0, region.x0); gl.uniform1f(L.uW, region.w);
     const vus = new Set();
-    const liste = st.mireGlobale ? [MIRE_GLOBALE] : st.surfaces;
-    for (const s of liste) {
+    // fondu entre scènes : l'ancienne s'efface pendant que la nouvelle monte (courbe douce, puissance constante)
+    let a = 1;
+    if (st.avant && !st.mireGlobale) {
+      a = st.fondu > 0 ? Math.min(1, (Date.now() - st.fonduT0) / 1000 / st.fondu) : 1;
+      if (a >= 1) { st.avant = null; nettoyerCaches(); }
+    }
+    const passe = (liste, fac) => { for (const s of liste) {
       const src = source(s.src);
       if (!vus.has(s.src)) { majSource(src, T); vus.add(s.src); }
-      if (src.pret) dessinerSurface(s, src, region);
+      if (src.pret && fac > 0.001) dessinerSurface(s, src, region, fac);
+    } };
+    if (st.mireGlobale) passe([MIRE_GLOBALE], 1);
+    else {
+      const e = a * a * (3 - 2 * a);
+      if (st.avant) passe(st.avant, Math.cos(e * Math.PI / 2));
+      passe(st.surfaces, st.avant ? Math.sin(e * Math.PI / 2) : 1);
     }
     // fondu des bords là où deux projecteurs se recouvrent
     if (SORTIE && st.sorties.n > 1) {
@@ -623,8 +663,13 @@ addEventListener('keydown', e => {
   if (SORTIE) return;
   if (e.key === 'Escape' && document.body.classList.contains('projection')) { sortirProjection(); return; }
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
-  if (e.key === 'n' || e.key === 'N') { $('b-noir').click(); return; }
+  if (e.key === 'Escape' && apprendre) { apprendre = null; $('b-apprendre').classList.remove('on'); majInterface(); return; }
   if (e.key === 'o' || e.key === 'O') { lancerOnde(); return; }
+  if (e.key === 't' || e.key === 'T') { tap(); return; }
+  if (apprendre === 'choisir' && (e.key === 'ArrowRight' || e.key === 'n' || e.key === 'N')) { apprendre = e.key === 'ArrowRight' ? 'suivante' : 'noir'; message('Frappe maintenant le pad ou la touche MIDI.'); e.preventDefault(); return; }
+  if (e.key === ' ') { sceneSuivante(); e.preventDefault(); return; }
+  if (/^[1-9]$/.test(e.key) && st.scenes[+e.key - 1]) { allerScene(+e.key - 1); return; }
+  if (e.key === 'n' || e.key === 'N') { $('b-noir').click(); return; }
   const s = surf(); if (!s || !e.key.startsWith('Arrow')) return;
   const dx = (e.shiftKey ? 10 : 1) / ov.clientWidth, dy = (e.shiftKey ? 10 : 1) / ov.clientHeight;
   const d = { ArrowLeft: [-dx, 0], ArrowRight: [dx, 0], ArrowUp: [0, -dy], ArrowDown: [0, dy] }[e.key];
@@ -635,6 +680,95 @@ function fermerMasque() {
   const s = surf(); if (!s || masqueEnCours.length < 3) { message('Pose au moins trois points.'); return; }
   s.masques.push({ pts: masqueEnCours, garde: $('masque-garde').value === '1', doux: $('masque-doux').value / 100 });
   masqueEnCours = []; changer();
+}
+
+/* ------------------------------------------------- Scènes, tempo, MIDI */
+const copie = x => JSON.parse(JSON.stringify(x));
+function nettoyerCaches() {   // libère les maillages des surfaces qui ne sont plus à l'écran
+  const vivants = new Set([...st.surfaces, ...(st.avant || [])].map(s => s.id));
+  for (const [id, c] of caches) if (!vivants.has(id)) { gl.deleteBuffer(c.vb); if (c.masque) gl.deleteTexture(c.masque.tex); caches.delete(id); }
+}
+function prechargerScenes() { for (const sc of st.scenes) for (const s of sc.surfaces) if (!s.src.startsWith('imp:') || imports.has(s.src.slice(4))) source(s.src); }
+function allerScene(i, sansFondu = false) {
+  const sc = st.scenes[i]; if (!sc) return;
+  st.avant = sansFondu ? null : st.surfaces; st.fonduT0 = Date.now();
+  // nouvelles identités : l'ancienne et la nouvelle version d'une même surface se dessinent ensemble pendant le fondu
+  st.surfaces = copie(sc.surfaces).map(x => { x.id = uid(); return x; });
+  st.sceneActive = i; st.sceneT0 = Date.now(); st.sel = 0; masqueEnCours = [];
+  majInterface(); changer();
+}
+function sceneSuivante() { if (st.scenes.length) allerScene((st.sceneActive + 1) % st.scenes.length); }
+function dureeScene(sc) {   // en millisecondes
+  const v = Math.max(1, sc.duree || 30);
+  if (st.unite === 'm' && st.tempo.bpm > 0) return v * 4 * 60000 / st.tempo.bpm;
+  return v * 1000;
+}
+function enchainement() {
+  if (!st.auto || st.scenes.length < 2 || st.sceneActive < 0) return;
+  const sc = st.scenes[st.sceneActive], ecoule = Date.now() - st.sceneT0;
+  if (ecoule < dureeScene(sc)) return;
+  if (st.unite === 'm' && st.tempo.bpm > 0) {
+    // on attend le premier temps de la mesure suivante
+    const temps = 60000 / st.tempo.bpm, depuis = (Date.now() - st.tempo.t0) / temps;
+    if (depuis % 4 > 0.25) return;
+  }
+  sceneSuivante();
+}
+// tempo : tapé à la main, ou estimé sur les attaques des basses
+const taps = [];
+function tap() {
+  const t = Date.now(); if (taps.length && t - taps[taps.length - 1] > 2500) taps.length = 0;
+  taps.push(t); if (taps.length > 8) taps.shift();
+  if (taps.length >= 3) {
+    const iv = []; for (let i = 1; i < taps.length; i++) iv.push(taps[i] - taps[i - 1]);
+    iv.sort((x, y) => x - y); st.tempo = { bpm: Math.round(60000 / iv[iv.length >> 1] * 10) / 10, t0: t, tape: true };
+    majInterface(); changer();
+  }
+}
+function estimerTempo(t) {
+  son.attaques.push(t); while (son.attaques.length && t - son.attaques[0] > 12000) son.attaques.shift();
+  if (son.attaques.length < 8 || (st.tempo.tape && t - st.tempo.t0 < 20000)) return;
+  // histogramme des écarts entre attaques (pas seulement voisines), ramenés entre 70 et 180 BPM
+  const h = new Map();
+  for (let i = 0; i < son.attaques.length; i++) for (let j = i + 1; j < Math.min(son.attaques.length, i + 5); j++) {
+    let bpm = 60000 / (son.attaques[j] - son.attaques[i]);
+    while (bpm < 70) bpm *= 2; while (bpm > 180) bpm /= 2;
+    const k = Math.round(bpm); for (let d = -1; d <= 1; d++) h.set(k + d, (h.get(k + d) || 0) + (d ? 0.5 : 1));
+  }
+  let best = 0, bv = 0; for (const [k, v] of h) if (v > bv) { bv = v; best = k; }
+  if (best && bv >= 4) {
+    const ancien = st.tempo.bpm, bpm = ancien && Math.abs(ancien - best) < 4 ? ancien * 0.8 + best * 0.2 : best;
+    st.tempo = { bpm: Math.round(bpm * 10) / 10, t0: t, tape: false };
+    const v = $('tempo-v'); if (v) v.textContent = Math.round(st.tempo.bpm) + ' BPM';
+  }
+}
+// MIDI : chaque note peut lancer une scène, l'onde, la suivante ou le noir
+let apprendre = null;   // action en attente d'une note
+async function activerMidi() {
+  if (!navigator.requestMIDIAccess) { message('Ce navigateur ne parle pas MIDI (Chrome ou Edge le font).'); return; }
+  try {
+    const acces = await navigator.requestMIDIAccess();
+    const brancher = () => { let n = 0; for (const e of acces.inputs.values()) { e.onmidimessage = midi; n++; } return n; };
+    const n = brancher(); acces.onstatechange = brancher;
+    $('b-midi').classList.add('on'); message(n ? `MIDI : ${n} entrée(s) branchée(s).` : 'MIDI prêt, aucun contrôleur branché pour l\'instant.');
+  } catch (e) { message('Accès MIDI refusé.'); }
+}
+function midi(ev) {
+  const [st0, note, vel] = ev.data, type = st0 & 0xf0;
+  if (!(type === 0x90 && vel > 0) && type !== 0xb0) return;
+  if (type === 0xb0 && vel < 64) return;   // un bouton en CC : on agit à l'appui
+  const cle = (type === 0xb0 ? 'cc' : 'n') + note;
+  if (apprendre) { for (const k in st.midi) if (st.midi[k] === apprendre) delete st.midi[k];
+    st.midi[cle] = apprendre; message('Appris : ' + nomAction(apprendre)); apprendre = null; $('b-apprendre').classList.remove('on'); majInterface(); changer(); return; }
+  let act = st.midi[cle];
+  if (!act && type === 0x90 && note >= 36 && note < 36 + st.scenes.length) act = 'scene:' + st.scenes[note - 36].id;   // pads : 36, 37…
+  if (act) agir(act);
+}
+function nomAction(a) { if (a.startsWith('scene:')) { const sc = st.scenes.find(x => x.id === a.slice(6)); return sc ? sc.nom : 'scène'; }
+  return { onde: 'onde', suivante: 'scène suivante', noir: 'noir' }[a] || a; }
+function agir(a) {
+  if (a.startsWith('scene:')) { const i = st.scenes.findIndex(x => x.id === a.slice(6)); if (i >= 0) allerScene(i); }
+  else if (a === 'onde') lancerOnde(); else if (a === 'suivante') sceneSuivante(); else if (a === 'noir') $('b-noir').click();
 }
 
 /* ------------------------------------------------- Surfaces */
@@ -665,6 +799,20 @@ function majInterface() {
     const b = document.createElement('button'); b.textContent = 'Surface ' + (i + 1);
     b.classList.toggle('on', i === st.sel); b.onclick = () => { st.sel = i; masqueEnCours = []; majInterface(); }; box.appendChild(b);
   });
+  const bs = $('scenes'); bs.innerHTML = '';
+  st.scenes.forEach((sc, i) => {
+    const b = document.createElement('button'); b.textContent = (i < 9 ? (i + 1) + ' · ' : '') + sc.nom;
+    b.classList.toggle('on', i === st.sceneActive); b.classList.toggle('cible', apprendre === 'scene:' + sc.id);
+    b.onclick = () => { if (apprendre === 'choisir') { apprendre = 'scene:' + sc.id; message('Frappe maintenant le pad ou la touche MIDI.'); majInterface(); return; } allerScene(i); };
+    bs.appendChild(b);
+  });
+  const scA = st.scenes[st.sceneActive];
+  ['b-scene-maj', 'scene-nom', 'b-scene-suppr', 'scene-duree'].forEach(id => $(id).disabled = !scA);
+  if (scA) { $('scene-duree').value = scA.duree; if (document.activeElement !== $('scene-nom')) $('scene-nom').value = scA.nom; } else $('scene-nom').value = '';
+  $('fondu').value = Math.round(st.fondu * 10); $('fondu-v').textContent = st.fondu.toFixed(1).replace('.', ',') + ' s';
+  $('b-auto').classList.toggle('on', st.auto); $('scene-unite').value = st.unite;
+  $('tempo-v').textContent = st.tempo.bpm ? Math.round(st.tempo.bpm) + ' BPM' : '— BPM';
+  $('b-onde').classList.toggle('cible', apprendre === 'onde');
   const s = surf(), has = !!s;
   ['source', 'mode', 'opacite', 'doux', 'son', 'b-rect', 'b-dupliquer', 'b-supprimer', 'grille-n', 'b-grille-zero', 'b-masque-fermer', 'b-masque-annuler', 'b-masque-suppr'].forEach(id => $(id).disabled = !has);
   if (s) {
@@ -683,6 +831,7 @@ function majInterface() {
   document.body.classList.toggle('edit-masque', edition === 'masque'); document.body.classList.toggle('edit-grille', edition === 'grille');
 }
 function changer(sauver = true) {
+  if (!SORTIE) prechargerScenes();
   if (canal) canal.postMessage({ type: 'etat', st });
   if (sauver) { try { localStorage.setItem('atelier-projection', JSON.stringify(st)); } catch (e) {} }
 }
@@ -729,7 +878,28 @@ if (!SORTIE) {
   $('b-mire-partout').onclick = () => { st.mireGlobale = !st.mireGlobale; majInterface(); changer(); };
   $('b-noir').onclick = () => { st.noir = !st.noir; majInterface(); changer(); };
   $('b-micro').onclick = basculerMicro;
-  $('b-onde').onclick = lancerOnde;
+  $('b-onde').onclick = () => { if (apprendre === 'choisir') { apprendre = 'onde'; message('Frappe maintenant le pad ou la touche MIDI.'); majInterface(); return; } lancerOnde(); };
+  $('b-scene-nouvelle').onclick = () => {
+    const sc = { id: uid(), nom: 'Scène ' + (st.scenes.length + 1), surfaces: copie(st.surfaces), duree: st.unite === 'm' ? 8 : 30 };
+    st.scenes.push(sc); st.sceneActive = st.scenes.length - 1; st.sceneT0 = Date.now(); majInterface(); changer();
+    message('« ' + sc.nom + ' » gardée. Change ce que tu veux, puis garde la suivante.');
+  };
+  $('b-scene-maj').onclick = () => { const sc = st.scenes[st.sceneActive]; if (!sc) return; sc.surfaces = copie(st.surfaces); changer(); message('« ' + sc.nom + ' » mise à jour.'); };
+  $('scene-nom').oninput = () => { const sc = st.scenes[st.sceneActive]; if (sc && $('scene-nom').value.trim()) { sc.nom = $('scene-nom').value.trim(); majInterface(); changer(); } };
+  let retirerT = 0;
+  $('b-scene-suppr').onclick = () => { const sc = st.scenes[st.sceneActive]; if (!sc) return;
+    if (Date.now() - retirerT > 3000) { retirerT = Date.now(); message('Touche encore « Retirer » pour enlever « ' + sc.nom + ' » (ce qui est à l\'écran reste).'); return; }
+    retirerT = 0; st.scenes.splice(st.sceneActive, 1); st.sceneActive = -1; majInterface(); changer(); };
+  $('fondu').oninput = () => { st.fondu = $('fondu').value / 10; majInterface(); changer(); };
+  $('b-auto').onclick = () => { st.auto = !st.auto; st.sceneT0 = Date.now(); majInterface(); changer();
+    if (st.auto && st.scenes.length < 2) message('Garde au moins deux scènes pour qu\'elles s\'enchaînent.'); };
+  $('scene-duree').onchange = () => { const sc = st.scenes[st.sceneActive]; if (sc) { sc.duree = Math.max(1, +$('scene-duree').value || 1); changer(); } };
+  $('scene-unite').onchange = () => { st.unite = $('scene-unite').value; changer();
+    if (st.unite === 'm' && !st.tempo.bpm) message('Pas encore de tempo : active le micro, ou tape le temps avec T.'); };
+  $('b-tap').onclick = tap;
+  $('b-midi').onclick = activerMidi;
+  $('b-apprendre').onclick = () => { apprendre = apprendre ? null : 'choisir'; $('b-apprendre').classList.toggle('on', !!apprendre);
+    if (apprendre) message('Touche une scène ou « Onde » (ou appuie sur → pour « suivante », N pour « noir »), puis frappe le pad.', 5000); majInterface(); };
   $('b-drop').onclick = () => { st.dropAuto = !st.dropAuto; majInterface(); changer();
     if (st.dropAuto && !son.on) message('Active le micro : l\'onde partira toute seule quand les basses frappent après un passage calme.', 4500); };
   $('onde-force').oninput = () => { st.ondeForce = $('onde-force').value / 100; changer(); };
@@ -770,7 +940,7 @@ if (!SORTIE) {
   $('fichier-show').onchange = async () => {
     const f = $('fichier-show').files[0]; $('fichier-show').value = ''; if (!f) return;
     try { const d = JSON.parse(await f.text()); if (d.format !== 'atelier-projection') throw 0;
-      st = normaliser({ ...d.st, epoch: Date.now() });
+      st = normaliser({ ...d.st, epoch: Date.now(), avant: null, sceneT0: Date.now() });
       st.surfaces.forEach(s => { if (s.src.startsWith('imp:') && !imports.has(s.src.slice(4))) s.src = 'mire'; });
       majInterface(); changer(); message('Spectacle ouvert.'); }
     catch (e) { message('Ce fichier n\'est pas un spectacle de l\'atelier.'); }
@@ -778,6 +948,9 @@ if (!SORTIE) {
 }
 function normaliser(x) {
   x.sorties = x.sorties || { n: 1, rec: 0.15, gamma: 2.2 }; x.surfaces = (x.surfaces || []).map(completer);
+  x.scenes = (x.scenes || []).map(sc => ({ ...sc, surfaces: (sc.surfaces || []).map(completer) }));
+  if (x.sceneActive === undefined || x.sceneActive >= x.scenes.length) x.sceneActive = -1;
+  if (x.fondu === undefined) x.fondu = 2.5; x.unite = x.unite || 's'; x.tempo = x.tempo || { bpm: 0, t0: 0 }; x.midi = x.midi || {};
   x.sel = Math.max(0, Math.min(x.sel || 0, x.surfaces.length - 1)); return x;
 }
 
@@ -807,7 +980,7 @@ if (SORTIE) {
 } else {
   majSources();
   try { const d = JSON.parse(localStorage.getItem('atelier-projection') || 'null');
-    if (d && d.surfaces) { st = normaliser({ ...d, epoch: Date.now(), noir: false, mireGlobale: false }); st.surfaces = st.surfaces.filter(s => !s.src.startsWith('imp:')); st.sel = Math.max(0, Math.min(st.sel, st.surfaces.length - 1)); }
+    if (d && d.surfaces) { st = normaliser({ ...d, epoch: Date.now(), noir: false, mireGlobale: false, avant: null, sceneT0: Date.now() }); st.surfaces = st.surfaces.filter(s => !s.src.startsWith('imp:')); st.sel = Math.max(0, Math.min(st.sel, st.surfaces.length - 1)); }
   } catch (e) {}
   if (!st.surfaces.length) {
     st.surfaces.push(surfaceNeuve('viv:soleil-avenement', [[0.36, 0.08], [0.64, 0.1], [0.63, 0.9], [0.37, 0.92]]));
