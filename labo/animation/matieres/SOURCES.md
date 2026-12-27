@@ -1,7 +1,7 @@
 # Matières réelles : sources
 
 Scans photographiques sous licence CC0 (domaine public : usage libre, y compris commercial, sans attribution obligatoire).
-Couleur, relief (déplacement) et rugosité mesurés, réduits en 1024 × 1024 ; carte : R = relief, V = rugosité.
+Couleur, relief (déplacement), rugosité et métal mesurés, réduits en 1024 × 1024 ; carte : R = relief, V = rugosité, B = métal.
 
 - **Palissandre** (bois) — Poly Haven — rosewood_veneer1 (CC0)
 - **Noyer** (bois) — Poly Haven — walnut_veneer (CC0)
@@ -26,3 +26,21 @@ Couleur, relief (déplacement) et rugosité mesurés, réduits en 1024 × 1024 ;
 - **Roche de marbre** (pierre) — Poly Haven — marble_rock_01 (CC0)
 - **Roche au lichen** (pierre) — Poly Haven — lichen_rock (CC0)
 - **Basalte** (pierre) — Poly Haven — dark_rock (CC0)
+- **Or poli** (métal) — ambientCG — Metal048A (CC0)
+- **Or martelé** (métal) — ambientCG — Metal007 (CC0)
+- **Or ciselé** (métal) — ambientCG — Metal042A (CC0)
+- **Or patiné** (métal) — ambientCG — Metal048B (CC0)
+- **Cuivre poli** (métal) — ambientCG — Metal047A (CC0)
+- **Cuivre oxydé** (métal) — ambientCG — Metal058C (CC0)
+- **Bronze martelé** (métal) — ambientCG — Metal008 (CC0)
+- **Bronze érodé** (métal) — ambientCG — Metal017 (CC0)
+- **Argent** (métal) — ambientCG — Metal049A (CC0)
+- **Platine usé** (métal) — ambientCG — Metal062C (CC0)
+- **Velours** (étoffe) — Poly Haven — velour_velvet (CC0)
+- **Crêpe satin** (étoffe) — Poly Haven — crepe_satin (CC0)
+- **Suédine** (étoffe) — Poly Haven — scuba_suede (CC0)
+- **Lin brut** (étoffe) — Poly Haven — rough_linen (CC0)
+- **Jacquard floral** (étoffe) — Poly Haven — floral_jacquard (CC0)
+- **Cuir fauve** (cuir) — ambientCG — Leather037 (CC0)
+- **Cuir rouge verni** (cuir) — ambientCG — Leather024 (CC0)
+- **Crocodile** (cuir) — ambientCG — Leather008 (CC0)
