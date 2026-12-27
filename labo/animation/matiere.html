@@ -184,6 +184,8 @@ uniform float uT, uCycles, uAmp, uCol, uIrid, uMode, uMouv, uVie, uAsp, uRayon, 
 uniform float uS, uD, uTourb, uApp, uEclat;
 uniform float uErr, uErrFixe, uTL, uDurL, uTO, uVit, uK;
 uniform float uErrN, uRad, uHappe, uTF, uDurF, uTC;
+// en direct, la musique : tourbillon et courants en plus, pulsation de la lumière, onde de choc déclenchée
+uniform float uTourbPlus, uPhasePlus, uPulse, uOnde, uOndeF;
 uniform vec2 uCentre;
 const float TAU = 6.2831853;
 const vec3 OR = vec3(1.0, 0.76, 0.34);
@@ -218,7 +220,7 @@ vec2 miroir(vec2 uv) { vec2 m = abs(uv); return 1.0 - abs(1.0 - m); }
 vec2 tourne(vec2 uv) {
   float zoom = uTourb > 0.0 ? 1.1 : 1.0;   // léger recadrage quand la matière tourne
   vec2 q = (uv - uCentre) * vec2(uAsp, 1.0) / zoom;
-  float r = length(q), a = -angleTourb(r), ca = cos(a), sa = sin(a);
+  float r = length(q), a = -angleTourb(r) - uTourbPlus * exp(-(r / 0.45) * (r / 0.45)), ca = cos(a), sa = sin(a);
   vec2 qR = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
   if (uHappe > 0.0) {
     // certaines gouttes sont happées : par endroits, la matière glisse vers le centre
@@ -235,6 +237,13 @@ vec2 tourne(vec2 uv) {
     float A = 0.32 * g * (1.0 - 0.7 * fin());
     float B = 0.035 * exp(-((rr - front) / 0.05) * ((rr - front) / 0.05)) * step(0.0, front) * (1.0 - smoothstep(0.5, 0.95, front));
     qR *= max(rr / (1.0 + A) - B, 0.0) / (rr + 1e-4);
+  }
+  if (uOndeF > 0.0 && uOnde < 4.0) {
+    // onde de choc en direct (sur un drop) : l'anneau repousse la matière puis elle revient
+    float rr = length(qR), fr = 0.85 * uOnde;
+    float g = (1.0 - smoothstep(fr - 0.25, fr, rr)) * exp(-uOnde / 0.9);
+    float B = 0.03 * exp(-((rr - fr) / 0.05) * ((rr - fr) / 0.05)) * exp(-uOnde / 0.7);
+    qR *= max(rr / (1.0 + 0.4 * uOndeF * g) - B * uOndeF, 0.0) / (rr + 1e-4);
   }
   vec2 uvR = uCentre + qR / vec2(uAsp, 1.0);
   float e = uErrFixe + uErr * (1.0 - ordre(r));
@@ -255,7 +264,7 @@ vec3 matiere(vec2 uvR) {
     vec2 dir = qd / (rd + 1e-4) / vec2(uAsp, 1.0);
     F = mix(F, dir * length(F) * 1.3, uRad * ordre(rd));
   }
-  float ph = uT * uCycles + p.r;
+  float ph = uT * uCycles + p.r + uPhasePlus;
   float p0 = fract(ph), p1 = fract(ph + 0.5);
   float w = abs(p0 * 2.0 - 1.0);
   vec3 c0 = texture2D(uFond, miroir(uvR - F * (p0 - 0.5))).rgb;
@@ -296,7 +305,7 @@ void main(){
     // la forme vit autour de son centre : elle respire, ses rayons ondulent vers l'extérieur
     vec2 q = (vUV - uCentre) * vec2(uAsp, 1.0);
     float r = length(q), th = atan(q.y, q.x), rn = r / uRayon;
-    th -= angleTourb(r);
+    th -= angleTourb(r) + uTourbPlus * exp(-(r / 0.45) * (r / 0.45));
     float s = avance();
     float fF = fin();
     float souffle = (1.0 + 0.045 * uVie * sin(TAU * uT)) * mix(0.55, 1.0, smoothstep(0.08, 0.6, s)) * (1.0 + 7.0 * fF * fF);
@@ -317,6 +326,7 @@ void main(){
       float front = mix(0.0, 3.2, smoothstep(0.1, 0.85, s));
       c *= smoothstep(0.06, 0.4, s) * (1.0 - smoothstep(front - 0.3, front, rn));
     }
+    c *= uPulse;
     c *= 1.0 - smoothstep(0.55, 0.95, fF);   // à la fin, la forme se fond dans la lumière qui emplit tout
     gl_FragColor = c; return;
   }
@@ -351,6 +361,10 @@ void main(){
     float anneau = exp(-((dist - front) / 0.03) * ((dist - front) / 0.03)) * step(0.0, front) * (1.0 - smoothstep(0.35, 0.9, front));
     sortie += vec3(1.0, 0.85, 0.55) * 0.9 * anneau;
   }
+  if (uOndeF > 0.0 && uOnde < 4.0) {
+    float dist = length((vUV - uCentre) * vec2(uAsp, 1.0)), fr = 0.85 * uOnde;
+    sortie += vec3(1.0, 0.85, 0.55) * 1.1 * uOndeF * exp(-((dist - fr) / 0.035) * ((dist - fr) / 0.03)) * exp(-uOnde / 0.6);
+  }
   gl_FragColor = vec4(clamp(sortie, 0.0, 1.0), 1.0);
 }`;
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -360,7 +374,7 @@ gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shade
 gl.linkProgram(prog); gl.useProgram(prog);
 const U = n => gl.getUniformLocation(prog, n);
 const loc = { pos: gl.getAttribLocation(prog, 'aPos'), T: U('uT'), cycles: U('uCycles'), amp: U('uAmp'), col: U('uCol'), irid: U('uIrid'), mode: U('uMode'),
-  lum: U('uLum'), err: U('uErr'), errFixe: U('uErrFixe'), TL: U('uTL'), durL: U('uDurL'), TO: U('uTO'), vit: U('uVit'), K: U('uK'), errN: U('uErrN'), rad: U('uRad'), happe: U('uHappe'), TF: U('uTF'), TC: U('uTC'), durF: U('uDurF'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
+  lum: U('uLum'), err: U('uErr'), errFixe: U('uErrFixe'), TL: U('uTL'), durL: U('uDurL'), TO: U('uTO'), vit: U('uVit'), K: U('uK'), errN: U('uErrN'), rad: U('uRad'), happe: U('uHappe'), TF: U('uTF'), TC: U('uTC'), tourbPlus: U('uTourbPlus'), phasePlus: U('uPhasePlus'), pulse: U('uPulse'), onde: U('uOnde'), ondeF: U('uOndeF'), durF: U('uDurF'), S: U('uS'), D: U('uD'), tourb: U('uTourb'), app: U('uApp'), eclat: U('uEclat'), mouv: U('uMouv'), vie: U('uVie'), asp: U('uAsp'), rayon: U('uRayon'), centre: U('uCentre') };
 const tex = { fond: gl.createTexture(), flux: gl.createTexture(), p2: gl.createTexture(), forme: gl.createTexture(), relief: gl.createTexture() };
 [['uFond', 0], ['uFlux', 1], ['uP2', 2], ['uForme', 3], ['uRelief', 4]].forEach(([n, i]) => gl.uniform1i(U(n), i));
 const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -653,8 +667,13 @@ function tempsBoucle(ts) {
   if (etat.pause) return tPause;
   return ((ts - etat.t0) / 1000 / etat.duree) % 1;
 }
+// la musique, écrite de l'extérieur par le mode Projection (b, m, a : basses, médiums, aigus ; k : force ; ondeT : heure du drop)
+window.vivant = { b: 0, m: 0, a: 0, k: 0, ondeT: 0, force: 1, phase: 0, tourb: 0, dernier: 0 };
 function dessiner(ts) {
   if (!etat.fond) { requestAnimationFrame(dessiner); return; }
+  const V = window.vivant, dtV = Math.min(0.1, Math.max(0, (ts - (V.dernier || ts)) / 1000)); V.dernier = ts;
+  V.phase += dtV * V.b * V.k * 0.5;      // les basses accélèrent les courants…
+  V.tourb += dtV * V.b * V.k * 0.25;     // … et le tourbillon, sans à-coup (on cumule)
   const T = tempsBoucle(ts);
   $('progression').style.width = (T * 100).toFixed(2) + '%';
   if (etat.export && (ts - etat.t0) / 1000 >= etat.duree) finExport();
@@ -665,7 +684,9 @@ function dessiner(ts) {
   gl.uniform1f(loc.tourb, +$('tourbillon').value / 100 * 0.11);
   const sc = SCENARIOS[etat.scenario];
   gl.uniform1f(loc.app, sc ? (sc.TL > -50 ? 1 : 0) : (etat.apparition ? 1 : 0));
-  gl.uniform1f(loc.eclat, etat.calque && etat.lumiere && etat.cheval ? +$('eclat').value / 100 * 1.4 : 0);
+  gl.uniform1f(loc.eclat, (etat.calque && etat.lumiere && etat.cheval ? +$('eclat').value / 100 * 1.4 : 0) * (1 + V.k * (0.7 * V.b + 0.6 * V.a)));
+  gl.uniform1f(loc.tourbPlus, V.tourb); gl.uniform1f(loc.phasePlus, V.phase); gl.uniform1f(loc.pulse, 1 + V.k * (0.45 * V.b + 0.2 * V.a));
+  gl.uniform1f(loc.onde, V.ondeT ? (Date.now() - V.ondeT) / 1000 : 99); gl.uniform1f(loc.ondeF, V.ondeT ? V.force * Math.max(0.7, V.k) : 0);
   if (sc) {
     gl.uniform1f(loc.err, sc.err); gl.uniform1f(loc.errFixe, sc.errFixe); gl.uniform1f(loc.TL, sc.TL); gl.uniform1f(loc.durL, sc.durL);
     gl.uniform1f(loc.TO, sc.TO); gl.uniform1f(loc.vit, sc.vit); gl.uniform1f(loc.K, sc.K);
@@ -678,15 +699,15 @@ function dessiner(ts) {
     gl.uniform1f(loc.TO, 0); gl.uniform1f(loc.vit, 0); gl.uniform1f(loc.K, 0.3);
   }
   gl.uniform2f(loc.centre, etat.centre[0], etat.centre[1]); gl.uniform1f(loc.asp, etat.W / etat.H);
-  gl.uniform1f(loc.amp, +$('ampleur').value / 100 * 0.06);
-  gl.uniform1f(loc.col, +$('couleur').value / 100 * 1.6);
-  gl.uniform1f(loc.irid, +$('irisation').value / 100 * 1.6);
+  gl.uniform1f(loc.amp, +$('ampleur').value / 100 * 0.06 * (1 + 1.1 * V.b * V.k));
+  gl.uniform1f(loc.col, +$('couleur').value / 100 * 1.6 * (1 + 1.4 * V.m * V.k));
+  gl.uniform1f(loc.irid, +$('irisation').value / 100 * 1.6 + 0.5 * V.m * V.k);
   gl.uniform1f(loc.mode, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   if (etat.calque && etat.cheval) {
     gl.enable(gl.BLEND);
     if (etat.lumiere) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1f(loc.lum, etat.lumiere ? 1 : 0);
-    gl.uniform1f(loc.mouv, +$('mouv-forme').value); gl.uniform1f(loc.vie, +$('vie-forme').value / 100);
+    gl.uniform1f(loc.mouv, +$('mouv-forme').value); gl.uniform1f(loc.vie, +$('vie-forme').value / 100 * (1 + 1.2 * V.b * V.k));
     gl.uniform1f(loc.asp, etat.W / etat.H); gl.uniform1f(loc.rayon, etat.rayon);
     gl.uniform2f(loc.centre, etat.centre[0], etat.centre[1]);
     gl.uniform1f(loc.mode, 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

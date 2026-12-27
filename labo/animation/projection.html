@@ -82,6 +82,7 @@
 <div id="sources-cachees"></div>
 
 <footer>
+  <p class="aide">Avec le <b>micro</b>, la musique entre dans les œuvres vivantes : les basses font couler et tourner la matière, les médiums changent les couleurs, les aigus font scintiller la lumière (dosage : « Réaction au son »). L'<b>onde</b> part sur un geste (touche O) ou toute seule sur les drops.</p>
   <p class="aide">Le cadre noir, c'est l'image projetée. Ajoute une <b>surface</b> et choisis ce qu'elle montre. En mode <b>Coins</b>, tire les quatre coins pour la caler en perspective et l'intérieur pour la déplacer. En mode <b>Grille</b>, tire les points pour épouser un rideau ou un volume. En mode <b>Masque</b>, touche pour poser les points d'une forme à cacher (ou à garder), puis ferme-la. La <b>mire</b> aide à caler.</p>
   <div class="rang">
     <span class="titre-rang">Surfaces</span>
@@ -127,6 +128,9 @@
   <div class="rang">
     <span class="titre-rang">Diffusion</span>
     <button id="b-micro">🎤 Micro</button><span id="niveau"><i class="b"></i><i class="m"></i><i class="a"></i></span>
+    <button id="b-onde">Onde (O)</button>
+    <button id="b-drop">Onde sur les drops</button>
+    <label class="champ">Force <input type="range" id="onde-force" min="20" max="200" value="100"></label>
     <button id="b-sortie" class="principal">↗ Ouvrir les sorties</button>
     <button id="b-plein">Projeter sur cet écran</button>
     <div class="sep"></div>
@@ -185,7 +189,7 @@ void main(){ vUv = aUv; vG = aPos; float x = (aPos.x - uX0) / uW; gl_Position = 
 const FS = `precision highp float;
 varying vec2 vUv; varying vec2 vG;
 uniform sampler2D uTex, uMasque;
-uniform float uOp, uDoux, uGain, uSouffle, uMire, uAvecMasque, uAsp;
+uniform float uOp, uDoux, uGain, uSouffle, uMire, uAvecMasque, uAsp, uOnde, uOndeF;
 void main(){
   vec2 uv = vUv;
   float bord = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
@@ -206,7 +210,18 @@ void main(){
     c = vec4(col, 1.0);
   } else {
     vec2 u2 = (uv - 0.5) / uSouffle + 0.5;      // la surface respire avec le son
+    float anneau = 0.0;
+    if (uOndeF > 0.0 && uOnde < 4.0) {
+      // onde de choc sur un drop : un anneau part du centre, pousse l'image, puis tout revient
+      vec2 q = (u2 - 0.5) * vec2(uAsp, 1.0); float rr = length(q), fr = 0.9 * uOnde;
+      float g = (1.0 - smoothstep(fr - 0.25, fr, rr)) * exp(-uOnde / 0.9);
+      float B = 0.03 * exp(-((rr - fr) / 0.05) * ((rr - fr) / 0.05)) * exp(-uOnde / 0.7);
+      q *= max(rr / (1.0 + 0.4 * uOndeF * g) - B * uOndeF, 0.0) / (rr + 1e-4);
+      u2 = q / vec2(uAsp, 1.0) + 0.5;
+      anneau = uOndeF * exp(-((rr - fr) / 0.03) * ((rr - fr) / 0.03)) * exp(-uOnde / 0.6);
+    }
     c = texture2D(uTex, clamp(u2, 0.0, 1.0));
+    c.rgb += vec3(1.0, 0.85, 0.55) * 0.9 * anneau;   // l'anneau brille même sur le transparent
   }
   c.rgb *= uGain;
   gl_FragColor = c * a * uOp;
@@ -225,7 +240,7 @@ function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s,
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
 function programme(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; }
 const prog = programme(VS, FS), prog2 = programme(VS2, FS2);
-const L = {}; ['uX0', 'uW', 'uTex', 'uMasque', 'uOp', 'uDoux', 'uGain', 'uSouffle', 'uMire', 'uAvecMasque', 'uAsp'].forEach(n => L[n] = gl.getUniformLocation(prog, n));
+const L = {}; ['uX0', 'uW', 'uTex', 'uMasque', 'uOp', 'uDoux', 'uGain', 'uSouffle', 'uMire', 'uAvecMasque', 'uAsp', 'uOnde', 'uOndeF'].forEach(n => L[n] = gl.getUniformLocation(prog, n));
 const L2 = {}; ['uRes', 'uGauche', 'uDroite', 'uRec', 'uGamma'].forEach(n => L2[n] = gl.getUniformLocation(prog2, n));
 const aPos = gl.getAttribLocation(prog, 'aPos'), aUv = gl.getAttribLocation(prog, 'aUv'), aPos2 = gl.getAttribLocation(prog2, 'aPos');
 const plein = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, plein); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -363,6 +378,10 @@ function majSource(s, T) {
   } else if (s.kind === 'vivant') {
     try {
       const w = s.el.contentWindow, c = w.document.getElementById('gl');
+      if (w.vivant) {
+        const k = Math.max(0, ...st.surfaces.filter(x => x.src === s.cle).map(x => x.son));
+        Object.assign(w.vivant, { b: son.b, m: son.m, a: son.a, k: k * 1.2, ondeT: st.ondeT || 0, force: st.ondeForce || 1 });
+      }
       if (!c || !w.eval('typeof etat !== "undefined" && etat.fond && etat.strates && etat.strates.length > 0')) return;
       const D = w.eval('etat.duree');
       w.eval('etat.pause = true; tPause = ' + ((T % D) / D).toFixed(6) + ';');
@@ -372,7 +391,7 @@ function majSource(s, T) {
 }
 
 /* ------------------------------------------------- Son (micro) : basses, médiums, aigus */
-const son = { on: false, niveau: 0, b: 0, m: 0, a: 0, lent: [0.01, 0.01, 0.01], an: null };
+const son = { on: false, niveau: 0, b: 0, m: 0, a: 0, an: null, hist: [], dernierDrop: 0, moy: null, pic: null, t: 0 };
 async function basculerMicro() {
   if (son.on) { son.on = false; son.stream.getTracks().forEach(t => t.stop()); $('b-micro').classList.remove('on'); return; }
   try {
@@ -390,10 +409,30 @@ function lireSon() {
   const hz = son.ctx.sampleRate / son.an.fftSize, bande = (lo, hi) => { let e = 0, n = 0;
     for (let i = Math.floor(lo / hz); i <= Math.min(son.f.length - 1, Math.ceil(hi / hz)); i++) { e += son.f[i]; n++; } return e / Math.max(1, n) / 255; };
   const brut = [bande(30, 150), bande(150, 2000), bande(2000, 9000)];
-  const v = brut.map((x, i) => { son.lent[i] += (x - son.lent[i]) * 0.01; return Math.max(0, Math.min(1, (x - son.lent[i] * 0.9) * 4)); });
-  const lisse = (ancien, x) => x > ancien ? ancien + (x - ancien) * 0.6 : ancien * 0.9;
+  // chaque bande se mesure par rapport à elle-même : son niveau moyen (3 s) et ses crêtes récentes (8 s)
+  const now0 = performance.now(), dt = Math.min(0.1, (now0 - (son.t || now0)) / 1000); son.t = now0;
+  if (!son.moy) { son.moy = brut.slice(); son.pic = brut.map(x => x + 0.05); }
+  const v = brut.map((x, i) => {
+    son.moy[i] += (x - son.moy[i]) * (1 - Math.exp(-dt / 3));
+    son.pic[i] = Math.max(x, son.moy[i] + 0.02, son.pic[i] - (son.pic[i] - son.moy[i]) * (1 - Math.exp(-dt / 8)));
+    return Math.max(0, Math.min(1, (x - son.moy[i]) / Math.max(0.04, 0.35 * son.moy[i], son.pic[i] - son.moy[i])));
+  });
+  const lisse = (ancien, x) => x > ancien ? ancien + (x - ancien) * 0.6 : ancien * Math.exp(-dt / 0.18);
   son.b = lisse(son.b, v[0]); son.m = lisse(son.m, v[1]); son.a = lisse(son.a, v[2]);
   son.niveau = Math.min(1, son.b * 0.6 + son.m * 0.3 + son.a * 0.2);
+  // drop : les basses frappent fort après un passage plus calme
+  const now = performance.now();
+  son.hist.push([now, v[0]]); while (son.hist.length && now - son.hist[0][0] > 2500) son.hist.shift();
+  if (st.dropAuto && v[0] > 0.7 && now - son.dernierDrop > 5000) {
+    const avant = son.hist.filter(h => now - h[0] > 200).map(h => h[1]);
+    const moy = avant.reduce((x, y) => x + y, 0) / Math.max(1, avant.length);
+    if (avant.length > 20 && moy < 0.28) { son.dernierDrop = now; lancerOnde(); }
+  }
+}
+function lancerOnde() {
+  if (SORTIE) return;
+  st.ondeT = Date.now(); changer(false);
+  const b = $('b-onde'); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 400);
 }
 
 /* ------------------------------------------------- Rendu */
@@ -424,6 +463,9 @@ function dessinerSurface(s, src, region) {
   const ph = Math.hypot((s.q[3][0] - s.q[0][0]) * A, s.q[3][1] - s.q[0][1]);
   gl.uniform1f(L.uAsp, ph > 0 ? pw / ph : 1);
   gl.uniform1f(L.uAvecMasque, m.avec ? 1 : 0);
+  // l'onde : les œuvres vivantes la dessinent elles-mêmes, dans leur matière
+  const ondeAge = st.ondeT ? (Date.now() - st.ondeT) / 1000 : 99;
+  gl.uniform1f(L.uOnde, ondeAge); gl.uniform1f(L.uOndeF, src.kind !== 'vivant' && src.kind !== 'mire' && s.son > 0 ? (st.ondeForce || 1) * Math.max(0.7, s.son) : 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, m.tex); gl.activeTexture(gl.TEXTURE0);
   if (s.mode === 'ecran' || src.noir) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.bindTexture(gl.TEXTURE_2D, src.tex);
@@ -582,6 +624,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.body.classList.contains('projection')) { sortirProjection(); return; }
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   if (e.key === 'n' || e.key === 'N') { $('b-noir').click(); return; }
+  if (e.key === 'o' || e.key === 'O') { lancerOnde(); return; }
   const s = surf(); if (!s || !e.key.startsWith('Arrow')) return;
   const dx = (e.shiftKey ? 10 : 1) / ov.clientWidth, dy = (e.shiftKey ? 10 : 1) / ov.clientHeight;
   const d = { ArrowLeft: [-dx, 0], ArrowRight: [dx, 0], ArrowUp: [0, -dy], ArrowDown: [0, dy] }[e.key];
@@ -634,6 +677,7 @@ function majInterface() {
   $('nb-projo').value = String(st.sorties.n); $('recouvrement').value = Math.round(st.sorties.rec * 100); $('gamma').value = Math.round(st.sorties.gamma * 10);
   $('ch-rec').style.display = $('ch-gamma').style.display = st.sorties.n > 1 ? '' : 'none';
   $('b-mire-partout').classList.toggle('on', st.mireGlobale);
+  $('b-drop').classList.toggle('on', !!st.dropAuto); $('onde-force').value = Math.round((st.ondeForce || 1) * 100);
   $('b-sortie').textContent = st.sorties.n > 1 ? `↗ Ouvrir les ${st.sorties.n} sorties` : '↗ Ouvrir la sortie';
   document.querySelectorAll('#modes-edition button').forEach(b => b.classList.toggle('on', b.dataset.ed === edition));
   document.body.classList.toggle('edit-masque', edition === 'masque'); document.body.classList.toggle('edit-grille', edition === 'grille');
@@ -685,6 +729,10 @@ if (!SORTIE) {
   $('b-mire-partout').onclick = () => { st.mireGlobale = !st.mireGlobale; majInterface(); changer(); };
   $('b-noir').onclick = () => { st.noir = !st.noir; majInterface(); changer(); };
   $('b-micro').onclick = basculerMicro;
+  $('b-onde').onclick = lancerOnde;
+  $('b-drop').onclick = () => { st.dropAuto = !st.dropAuto; majInterface(); changer();
+    if (st.dropAuto && !son.on) message('Active le micro : l\'onde partira toute seule quand les basses frappent après un passage calme.', 4500); };
+  $('onde-force').oninput = () => { st.ondeForce = $('onde-force').value / 100; changer(); };
   $('b-importer').onclick = () => $('fichier').click();
   $('fichier').onchange = () => {
     const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
