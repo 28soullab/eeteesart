@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Atelier mouvement — textures</title>
+<meta name="claude:search" content="Mode textures d'un atelier d'animation pour peintures : générateur de matières nobles procédurales (céramique émaillée, raku, faïence, cuivre, or, rosée, plume, velours, nacre) avec relief et lumière en mouvement, posées sur l'œuvre ou mêlées à sa matière en glacis, par zones (clairs, sombres, couleur touchée ou pinceau). Export image, vidéo, et envoi vers la projection.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --fond: #0f1412; --panneau: #171e1b; --ligne: #2c3833; --texte: #e8e4da; --doux: #9aa59f; --accent: #e0b44c; --accent2: #5fb3a1; --danger: #d9705a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+    font-family: 'Jost', system-ui, sans-serif; font-weight: 300; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; border-bottom: 1px solid var(--ligne); flex-wrap: wrap; }
+  header h1 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.45rem; margin: 0; }
+  header h1 em { color: var(--doux); font-weight: 400; font-size: 1rem; margin-left: .4rem; }
+  header nav { margin-left: auto; display: flex; gap: .4rem; flex-wrap: wrap; }
+  header nav a { color: var(--doux); text-decoration: none; border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; font-weight: 400; font-size: .95rem; }
+  header nav a.actif { color: var(--accent); border-color: var(--accent); }
+  button, select, input[type=number], input[type=text] { font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau);
+    border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; cursor: pointer; min-height: 40px; }
+  select { border-radius: 8px; padding: .45rem .6rem; }
+  input[type=number] { width: 4.5rem; border-radius: 8px; padding: .4rem .5rem; }
+  input[type=text] { border-radius: 8px; padding: .4rem .6rem; width: 12em; cursor: text; -webkit-user-select: text; user-select: text; background: var(--fond); }
+  input[type=color] { width: 44px; height: 36px; border: 1px solid var(--ligne); border-radius: 8px; background: none; padding: 2px; cursor: pointer; }
+  button:disabled, select:disabled { opacity: .4; cursor: default; }
+  button.on { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+  button.principal { border-color: var(--accent); color: var(--accent); }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  #scene { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: .6rem; }
+  #cadre { position: relative; box-shadow: 0 10px 40px rgba(0,0,0,.5); background: #000; }
+  #cadre canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { touch-action: none; }
+  #attente { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(15,20,18,.75); font-family: 'Cormorant Garamond', serif; font-size: 1.4rem; font-style: italic; text-align: center; padding: 1rem; }
+  #attente.visible { display: flex; }
+  #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #2a332f; color: var(--texte);
+    border: 1px solid var(--accent); border-radius: 12px; padding: .7rem 1.1rem; display: none; z-index: 10; max-width: 90vw; }
+  #toast.visible { display: block; }
+  footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); display: grid; gap: .5rem; max-height: 48vh; overflow-y: auto; }
+  .rang { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .titre-rang { font-family: 'Cormorant Garamond', serif; font-style: italic; color: var(--accent); font-size: 1.05rem; min-width: 5.5rem; }
+  .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .2rem; }
+  .aide { color: var(--doux); font-size: .88rem; margin: .3rem 0; line-height: 1.4; }
+  details summary { cursor: pointer; color: var(--accent); font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 1.05rem; }
+  label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
+  input[type=range] { accent-color: var(--accent); width: 100px; }
+  input[type=file] { display: none; }
+  #matieres { display: flex; flex-wrap: wrap; gap: .4rem; }
+  #matieres button { display: inline-flex; align-items: center; gap: .45rem; padding: .35rem .85rem .35rem .4rem; }
+  #matieres button i { width: 24px; height: 24px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); }
+  #matieres button.on { background: #2a2616; color: var(--accent); }
+  .pinceau-seul { display: none; } body.pinceau .pinceau-seul { display: inline-flex; }
+  .couleur-seul { display: none; } body.zone-couleur .couleur-seul { display: inline-flex; }
+  #pastille { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); display: inline-block; }
+  body.vivant header, body.vivant footer { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Atelier mouvement<em>textures · prototype</em></h1>
+  <nav><a href="index.html">Forme</a><a href="matiere.html">Matière</a><a href="textures.html" class="actif">Textures</a><a href="projection.html">Projection</a></nav>
+</header>
+
+<div id="scene">
+  <div id="cadre">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+    <div id="attente" class="visible">Préparation…</div>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="sources-cachees" style="position:fixed;left:-4000px;top:0;width:240px;height:400px;opacity:0;pointer-events:none"></div>
+
+<footer>
+  <details><summary>Mode d'emploi</summary>
+    <p class="aide">Choisis une <b>matière</b> : elle est calculée (aucune image toute faite), avec son relief, ses reflets et sa lumière qui bouge. <b>Couvre</b> la pose sur l'œuvre, comme un émail ou une feuille d'or ; <b>Glacis</b> la mêle à la peinture, qui garde ses couleurs et prend le brillant, les craquelures, l'irisation de la matière. Le curseur <b>Couleurs</b> va des couleurs de la matière à celles de l'œuvre ; <b>Relief de l'œuvre</b> fait ressortir les coups de pinceau sous la matière.</p>
+    <p class="aide"><b>Où</b> : partout, dans les clairs, dans les sombres, sur une couleur que tu touches dans l'image, ou au <b>pinceau</b> (peins là où l'or doit aller). La lumière peut tourner, se balancer, ou suivre ton doigt. « Garder pour la projection » envoie l'œuvre texturée, vivante, dans Projection. Une œuvre gardée de Matière ou Forme reste animée sous la texture.</p>
+  </details>
+  <div class="rang">
+    <span class="titre-rang">Œuvre</span>
+    <select id="source"></select>
+    <button id="b-importer">Importer une peinture…</button>
+    <input type="file" id="fichier" accept="image/*">
+    <div class="sep"></div>
+    <button id="b-avant" title="Comparer avec l'œuvre nue">Voir l'œuvre nue</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Matière</span>
+    <div id="matieres"></div>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Réglages</span>
+    <label class="champ">Couleur <input type="color" id="couleur" value="#2e8b7a"></label>
+    <label class="champ">Échelle <input type="range" id="echelle" min="10" max="100" value="40"></label>
+    <label class="champ">Relief <input type="range" id="relief" min="0" max="100" value="55"></label>
+    <label class="champ">Brillance <input type="range" id="brillance" min="0" max="100" value="60"></label>
+    <label class="champ">Irisation <input type="range" id="irisation" min="0" max="100" value="40"></label>
+    <label class="champ" id="ch-usure"><span id="nom-usure">Craquelure</span> <input type="range" id="usure" min="0" max="100" value="40"></label>
+    <button id="b-graine" title="Une autre variation de la même matière">↻ Autre tirage</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Application</span>
+    <select id="mode"><option value="0">Couvre l'œuvre</option><option value="1">Glacis : mêlée à la peinture</option></select>
+    <label class="champ">Couleurs <small>matière</small> <input type="range" id="teinte" min="0" max="100" value="25"> <small>œuvre</small></label>
+    <label class="champ">Relief de l'œuvre <input type="range" id="relief-oeuvre" min="0" max="100" value="18"></label>
+    <label class="champ">Force <input type="range" id="force" min="0" max="100" value="100"></label>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Où</span>
+    <select id="zone"><option value="0">partout</option><option value="1">dans les clairs</option><option value="2">dans les sombres</option><option value="3">sur une couleur (touche l'image)</option><option value="4">au pinceau</option></select>
+    <span class="couleur-seul champ"><i id="pastille"></i> Tolérance <input type="range" id="tolerance" min="5" max="100" value="35"></span>
+    <span class="pinceau-seul"><button id="b-peindre" class="on">Peindre</button></span>
+    <span class="pinceau-seul"><button id="b-gommer">Gommer</button></span>
+    <label class="champ pinceau-seul">Taille <input type="range" id="taille" min="5" max="200" value="60"></label>
+    <label class="champ pinceau-seul">Douceur <input type="range" id="douceur-pinceau" min="0" max="100" value="60"></label>
+    <span class="pinceau-seul"><button id="b-masque-vider" class="danger">Tout effacer</button></span>
+    <span class="pinceau-seul"><button id="b-masque-plein">Tout remplir</button></span>
+    <button id="b-inverser">Inverser</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Lumière</span>
+    <select id="mouvement"><option value="0">immobile</option><option value="1" selected>tourne</option><option value="2">se balance</option><option value="3">suit le doigt</option></select>
+    <label class="champ">Direction <input type="range" id="angle" min="0" max="360" value="135"></label>
+    <label class="champ">Hauteur <input type="range" id="hauteur" min="8" max="85" value="38"></label>
+    <label class="champ">Intensité <input type="range" id="intensite" min="20" max="200" value="100"></label>
+    <label class="champ">Boucle <input type="number" id="duree" min="2" max="60" value="12"> s</label>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Sortie</span>
+    <button id="b-image">Exporter l'image</button>
+    <button id="b-video">Exporter la boucle vidéo</button>
+    <div class="sep"></div>
+    <input type="text" id="nom-oeuvre" maxlength="60" placeholder="nom de l'œuvre">
+    <button id="b-garder" class="principal">Garder pour la projection</button>
+    <select id="biblio"><option value="">Reprendre une œuvre texturée…</option></select>
+  </div>
+</footer>
+
+<script src="bibliotheque.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+function message(txt, ms = 3200) { const t = $('toast'); t.textContent = txt; t.classList.add('visible'); clearTimeout(message.h); message.h = setTimeout(() => t.classList.remove('visible'), ms); }
+
+/* ------------------------------------------------------------ Les matières */
+// usure : nom du curseur propre à chaque matière ; couleur : teinte par défaut
+const MATIERES = [
+  { nom: 'Céramique émaillée', couleur: '#2e8b7a', usure: 'Craquelure', ech: 35, brill: 85, irid: 10, us: 40 },
+  { nom: 'Raku',               couleur: '#c9b79c', usure: 'Craquelure', ech: 40, brill: 65, irid: 70, us: 40 },
+  { nom: 'Faïence',            couleur: '#9fb8d8', usure: 'Craquelure', ech: 40, brill: 55, irid: 0,  us: 30 },
+  { nom: 'Cuivre',             couleur: '#e07a4f', usure: 'Patine',     ech: 40, brill: 65, irid: 10, us: 15 },
+  { nom: 'Or',                 couleur: '#f2b84b', usure: 'Usure',      ech: 35, brill: 75, irid: 0,  us: 20 },
+  { nom: 'Rosée',              couleur: '#e8f2f4', usure: 'Gouttes',    ech: 45, brill: 95, irid: 0,  us: 40 },
+  { nom: 'Plume',              couleur: '#2a4f8a', usure: 'Ocelles',    ech: 45, brill: 45, irid: 55, us: 35 },
+  { nom: 'Velours',            couleur: '#6e1630', usure: 'Écrasé',     ech: 35, brill: 20, irid: 0,  us: 50 },
+  { nom: 'Nacre',              couleur: '#efe6e2', usure: 'Vagues',     ech: 35, brill: 70, irid: 90, us: 40 },
+];
+
+/* ------------------------------------------------------------ WebGL */
+const glCanvas = $('gl'), ov = $('ov'), octx = ov.getContext('2d');
+const gl = glCanvas.getContext('webgl', { premultipliedAlpha: false, alpha: false, preserveDrawingBuffer: true });
+const VS = 'attribute vec2 aPos; varying vec2 vUV; void main(){ vUV = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5); gl_Position = vec4(aPos, 0.0, 1.0); }';
+const FS = `precision highp float;
+varying vec2 vUV;
+uniform sampler2D uArt, uMasque;
+uniform vec2 uRes;
+uniform float uAsp, uGraine, uNu;
+uniform int uMat;
+uniform vec3 uCol;
+uniform float uEch, uRelief, uBrill, uIrid, uUsure;
+uniform float uMode, uTeinte, uReliefO, uForce;
+uniform float uZone, uTol, uInv;
+uniform vec3 uZoneCol;
+uniform vec3 uL; uniform float uInt, uAz;
+
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 17.1)); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y); }
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
+// voronoï : distance au plus proche (x), au second (y), identité de la cellule (z)
+vec3 voro(vec2 p) {
+  vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), r = g + h22(i + g) - f; float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; id = h21(i + g + 3.1); } else if (d < d2) d2 = d;
+  }
+  return vec3(sqrt(d1), sqrt(d2), id);
+}
+// gouttes : dôme le plus haut parmi les cellules voisines (rayon et présence tirés au sort)
+float gouttes(vec2 p, float presence) {
+  vec2 i = floor(p), f = fract(p); float h = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), o = h22(i + g); float k = h21(i + g + 7.7);
+    if (k > presence) continue;
+    float rad = 0.18 + 0.32 * h21(i + g + 1.3);
+    vec2 r = (g + 0.2 + 0.6 * o - f) * vec2(1.0, 0.92 + 0.16 * k);
+    float d = length(r) / rad; h = max(h, sqrt(max(0.0, 1.0 - d * d)));
+  }
+  return h;
+}
+struct M { float h; vec3 a; float metal; float rough; float irid; float film; float extra; };
+M matiere(vec2 p) {
+  M m; m.metal = 0.0; m.irid = 0.0; m.film = 0.0; m.extra = 0.0;
+  p += uGraine * vec2(37.1, 19.7);
+  if (uMat == 0) {            // céramique émaillée : l'émail s'épaissit et fonce dans les creux, coule, se craquelle finement
+    float t = fbm(p * 1.2 + vec2(0.0, fbm(p * 0.7) * 1.5));
+    float coulure = vn(vec2(p.x * 6.0, p.y * 0.6 + t * 2.0));
+    float ep = clamp(t * 0.9 + coulure * 0.35 - 0.1, 0.0, 1.0);
+    vec3 v = voro(p * 7.0 + fbm(p * 3.0)); float cr = (1.0 - smoothstep(0.0, 0.035, v.y - v.x)) * uUsure;
+    m.h = ep * 0.8 - cr * 0.08;
+    m.a = mix(uCol * 1.4 + 0.1, uCol * 0.38, smoothstep(0.2, 0.85, ep)) * (1.0 - cr * 0.35);
+    m.rough = 0.05; m.irid = 0.15; m.film = ep * 2.0;
+  } else if (uMat == 1) {     // raku : réseau de craquelures noircies par la fumée, lustres métalliques irisés
+    vec2 q = p * 2.4 + (vec2(fbm(p * 1.3), fbm(p * 1.3 + 5.0)) - 0.5) * 1.3;
+    vec3 v = voro(q); float e = v.y - v.x;
+    float ligne = 1.0 - smoothstep(0.015, 0.05 + 0.06 * uUsure, e);
+    float fumee = fbm(p * 0.8 + 9.0), lustre = smoothstep(0.48, 0.72, fbm(p * 0.9 + 2.0));
+    vec3 email = vec3(0.93, 0.9, 0.84) * mix(vec3(1.0), uCol / max(0.3, dot(uCol, vec3(0.33))), 0.4);
+    m.a = mix(email, vec3(0.025), ligne);
+    m.a = mix(m.a, m.a * 0.4, smoothstep(0.55, 0.85, fumee) * 0.7);
+    m.a = mix(m.a, vec3(0.85, 0.5, 0.32), lustre * (1.0 - ligne));
+    m.h = smoothstep(0.0, 0.22, e) * 0.55 + 0.08 * v.z;
+    m.metal = lustre * (1.0 - ligne); m.rough = mix(0.1, 0.22, lustre); m.irid = lustre; m.film = fbm(p * 0.7) * 2.2 + v.z * 0.3;
+  } else if (uMat == 2) {     // faïence : émail stannifère laiteux, épaisseurs inégales, piqûres, fines tressaillures
+    float t = fbm(p * 1.5);
+    vec3 v = voro(p * 14.0); float piq = (1.0 - smoothstep(0.03, 0.07, v.x)) * step(0.88, v.z);
+    vec3 w = voro(p * 4.0 + fbm(p * 2.0) * 0.6); float cr = (1.0 - smoothstep(0.0, 0.02, w.y - w.x)) * uUsure;
+    m.a = mix(vec3(0.965, 0.955, 0.92), vec3(0.88, 0.91, 0.95), smoothstep(0.35, 0.75, t) * 0.6);
+    m.a = mix(m.a, m.a * uCol * 1.25, 0.3) * (1.0 - piq * 0.45) * (1.0 - cr * 0.3);
+    m.h = t * 0.35 - piq * 0.4 - cr * 0.04;
+    m.rough = 0.2;
+  } else if (uMat == 3) {     // cuivre martelé, brossé, et sa patine vert-de-gris qui gagne les creux
+    vec3 v = voro(p * 2.2 + fbm(p) * 0.4);
+    float h = v.x * v.x * 0.35 + 0.003 * vn(vec2(p.x * 70.0, p.y * 1.5));
+    float pat = smoothstep(0.62, 0.82, fbm(p * 1.1 + 4.0) + (0.2 - h) * 0.8) * uUsure * 1.3;
+    pat = clamp(pat, 0.0, 1.0);
+    m.a = mix(uCol, vec3(0.27, 0.6, 0.5) * (0.75 + 0.5 * fbm(p * 6.0)), pat);
+    m.h = h + pat * 0.06; m.metal = 1.0 - pat; m.rough = mix(0.18 + 0.15 * v.z, 0.85, pat);
+    m.irid = 0.3 * (1.0 - pat); m.film = fbm(p * 0.5) * 1.5 + v.z * 0.3;
+  } else if (uMat == 4) {     // feuille d'or : carrés posés en quinconce, plis, joints où paraît l'assiette rouge
+    vec2 g = p * 0.75; g.x += step(1.0, mod(floor(g.y), 2.0)) * 0.5;
+    vec2 cell = floor(g), f = fract(g);
+    float joint = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) + (fbm(p * 7.0) - 0.5) * 0.05;
+    float trou = (1.0 - smoothstep(0.0, 0.003 + 0.04 * uUsure * uUsure, joint));
+    trou = max(trou, smoothstep(0.72, 0.8, fbm(p * 2.2 + 3.0)) * uUsure);   // usure : l'or s'efface par endroits
+    float pli = 1.0 - abs(fbm(p * 2.5 + h21(cell) * 10.0) - 0.5) * 2.0;
+    m.h = 0.5 - trou * 0.25 + pow(pli, 4.0) * 0.07 + fbm(p * 1.2) * 0.12 + (1.0 - smoothstep(0.0, 0.05, joint)) * 0.04;
+    m.a = mix(uCol * (0.9 + 0.2 * h21(cell)), vec3(0.42, 0.11, 0.06), trou);
+    m.metal = 1.0 - trou; m.rough = 0.08 + 0.1 * h21(cell + 1.0) + pow(pli, 4.0) * 0.05;
+  } else if (uMat == 5) {     // rosée : gouttes posées, qui réfractent l'œuvre
+    float presence = 0.2 + 0.55 * uUsure;
+    float h = max(gouttes(p * 1.6, presence), gouttes(p * 4.5 + 3.0, presence * 0.8) * 0.75);
+    h = max(h, gouttes(p * 11.0 + 7.0, presence * 0.35) * 0.45);
+    m.h = h; m.a = uCol; m.rough = 0.02; m.extra = smoothstep(0.0, 0.08, h);
+  } else if (uMat == 6) {     // plume : plumes qui se recouvrent comme un plumage, barbes de part et d'autre du rachis, ocelles
+    vec2 g = p * vec2(0.8, 1.15);
+    float best = -1.0; vec2 l = vec2(0.0); vec2 c = vec2(0.0); float e = 1.0;
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+      float rang = floor(g.y) + float(dy);
+      vec2 gg = vec2(g.x + mod(rang, 2.0) * 0.5, g.y);
+      vec2 cc = vec2(floor(gg.x) + float(dx), rang);
+      vec2 ll = gg - cc - vec2(0.5, 0.35); ll.x += (h21(cc) - 0.5) * 0.12;
+      float ee = length(ll * vec2(1.1, 0.72));
+      float prio = ee < 0.55 ? 1000.0 - rang * 2.0 + h21(cc) : -1.0;   // comme sur un oiseau, la plume du dessus recouvre la base de celle du dessous
+      if (prio > best) { best = prio; l = ll; c = cc; e = ee; }
+    }
+    float barbe = sin((abs(l.x) * 1.0 - l.y * 0.55) * 110.0 + vn(g * 6.0) * 2.0) * 0.5 + 0.5;
+    float rachis = 1.0 - smoothstep(0.0, 0.016, abs(l.x)) * 1.0;
+    float corps = 1.0 - smoothstep(0.45, 0.55, e);
+    float bordure = smoothstep(0.38, 0.55, e);
+    float oc = uUsure * (1.0 - smoothstep(0.07, 0.12, length((l - vec2(0.0, 0.3)) * vec2(1.0, 0.8))));
+    m.h = corps * (0.3 + 0.5 * (1.0 - e)) + barbe * 0.07 * corps + rachis * 0.08;
+    m.a = uCol * (0.45 + 0.55 * (1.0 - bordure)) * (0.8 + 0.2 * barbe) * (0.9 + 0.2 * h21(c));
+    m.a = mix(m.a, vec3(0.05, 0.03, 0.1), oc);
+    m.rough = 0.4; m.irid = corps; m.film = e * 2.0 + barbe * 0.05 + oc * 0.9 + h21(c) * 0.3;
+  } else if (uMat == 7) {     // velours : poil écrasé par plages, qui s'allume quand la lumière rase
+    float ecrase = fbm(p * 1.2 + fbm(p * 0.6) * (0.6 + 1.6 * uUsure));
+    m.h = ecrase * 0.9 + vn(p * 140.0) * 0.03;
+    m.a = uCol; m.rough = 1.0; m.extra = 1.0;
+  } else {                    // nacre : strates ondulées, interférences colorées
+    float w = fbm(p * 0.8);
+    float bande = sin(6.2831 * (w * (5.0 + 6.0 * uUsure) + fbm(p * 3.0) * 0.35));
+    m.h = 0.5 + 0.1 * bande + 0.04 * fbm(p * 12.0);
+    m.a = mix(vec3(0.86, 0.84, 0.84), uCol, 0.3);
+    m.rough = 0.14; m.irid = 1.0; m.film = w * 5.0 + bande * 0.35 + fbm(p * 2.0) * 0.6;
+  }
+  return m;
+}
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 pellicule(float cosT, float ep) {   // couleurs d'interférence d'une couche mince
+  float d = ep + (1.0 - cosT) * 0.9;
+  return 0.5 + 0.5 * cos(6.2831 * (d + vec3(0.0, 0.33, 0.67)));
+}
+vec3 studio(vec3 R) {   // un atelier simple : ciel chaud, sol sombre, deux boîtes à lumière qui tournent avec la lampe
+  float c = cos(uAz), s = sin(uAz); R.xy = mat2(c, -s, s, c) * R.xy;
+  vec3 e = mix(vec3(0.05, 0.04, 0.035), vec3(0.72, 0.62, 0.5), smoothstep(-0.45, 0.55, R.y));
+  e += vec3(2.2, 2.0, 1.75) * pow(max(dot(R, normalize(vec3(-0.3, 0.35, 0.89))), 0.0), 60.0);
+  e += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, normalize(vec3(0.45, 0.1, 0.89))), 0.0), 25.0);
+  e += vec3(0.35, 0.45, 0.6) * pow(max(dot(R, normalize(vec3(0.1, -0.5, 0.86))), 0.0), 8.0);
+  return e;
+}
+void main() {
+  vec3 art = texture2D(uArt, vUV).rgb;
+  if (uNu > 0.5) { gl_FragColor = vec4(art, 1.0); return; }
+  vec2 px = 1.0 / uRes;
+  vec2 p = vUV * vec2(uAsp, 1.0) * uEch;
+  float dp = uEch / uRes.y * 1.5;
+  M m = matiere(p), mx = matiere(p + vec2(dp, 0.0)), my = matiere(p + vec2(0.0, dp));
+  // relief de la matière + relief des coups de pinceau de l'œuvre
+  vec2 gm = vec2(mx.h - m.h, my.h - m.h) / dp;
+  float l0 = lum(art);
+  #define LU(o) lum(texture2D(uArt, vUV + (o) * px).rgb)
+  vec2 go = vec2(LU(vec2(2.0, 0.0)) - LU(vec2(-2.0, 0.0)), LU(vec2(0.0, 2.0)) - LU(vec2(0.0, -2.0))) * 4.0
+          + vec2(LU(vec2(6.0, 0.0)) - LU(vec2(-6.0, 0.0)), LU(vec2(0.0, 6.0)) - LU(vec2(0.0, -6.0))) * 3.0;
+  vec2 g = gm * uRelief * 0.1 + go * uReliefO * 0.3;
+  g.y = -g.y;   // l'image va vers le bas, la lumière se pense vers le haut
+  vec3 N = normalize(vec3(-g, 1.0)), V = vec3(0.0, 0.0, 1.0), L = normalize(uL), H = normalize(L + V);
+  float NdL = max(dot(N, L), 0.0), NdH = max(dot(N, H), 0.0), NdV = max(dot(N, V), 0.0);
+  // couleurs : celles de la matière, mêlées à celles de l'œuvre
+  vec3 albedo; float metal = m.metal;
+  if (uMode < 0.5) albedo = mix(m.a, art * mix(vec3(1.0), m.a / max(0.08, lum(m.a)), 0.25 * m.metal), uTeinte);
+  else { albedo = art * mix(vec3(1.0), m.a / max(0.08, lum(m.a)), (1.0 - uTeinte) * 0.65); metal *= 0.6; }
+  if (uMat == 5) {   // la goutte loupe et renverse ce qu'il y a dessous, son bord fonce
+    vec3 dessous = texture2D(uArt, vUV - N.xy * 0.05 * m.extra).rgb;
+    albedo = mix(albedo, dessous * mix(vec3(1.0), uCol, 0.3), m.extra);
+    albedo *= 1.0 - 0.35 * smoothstep(0.5, 0.95, 1.0 - N.z) * m.extra;
+  }
+  float r = clamp(m.rough * (1.9 - 1.7 * uBrill), 0.02, 1.0), a2 = r * r * r * r;
+  float D = a2 / (3.14159 * pow(NdH * NdH * (a2 - 1.0) + 1.0, 2.0));
+  vec3 F0 = mix(vec3(0.04), albedo, metal);
+  float iri = m.irid * uIrid;
+  F0 = mix(F0, pellicule(NdV, m.film) * mix(0.5, 1.0, metal), iri * 0.85);
+  vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+  vec3 Fe = F0 + (1.0 - F0) * pow(1.0 - NdV, 5.0) * (1.0 - r);
+  vec3 lampe = vec3(1.0, 0.96, 0.9) * uInt;
+  vec3 c;
+  if (uMat == 7) {   // velours : sombre de face, lumineux en rasant
+    float rasant = pow(1.0 - NdV, 2.2);
+    c = albedo * (0.12 + 0.55 * NdL) * lampe + albedo * 2.4 * rasant * (0.35 + 0.65 * NdL) * lampe + albedo * 0.08;
+    c += vec3(0.05) * D * NdL * lampe;
+  } else {
+    vec3 diffus = albedo * (1.0 - metal) * (NdL * 0.85 + 0.15) * lampe;
+    vec3 spec = D * F * NdL * 0.25 * lampe;
+    vec3 env = studio(reflect(-V, N));
+    env = mix(env, vec3(0.35), r * 0.85);
+    vec3 reflet = Fe * env * (1.0 - r * 0.7) * (0.6 + 0.4 * uInt);
+    c = diffus + spec + reflet + albedo * (1.0 - metal) * 0.12;
+    if (uMat == 5) c = mix(art * (NdL * 0.25 + 0.85) * mix(1.0, uInt, 0.3), c, m.extra);   // entre les gouttes, l'œuvre seule
+  }
+  c *= 1.15; c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);   // tonalité douce
+  // où : zones de l'œuvre, couleur touchée, pinceau
+  float z = 1.0;
+  if (uZone > 0.5 && uZone < 1.5) z = smoothstep(0.42, 0.68, l0);
+  else if (uZone > 1.5 && uZone < 2.5) z = 1.0 - smoothstep(0.3, 0.55, l0);
+  else if (uZone > 2.5 && uZone < 3.5) z = 1.0 - smoothstep(uTol * 0.55, uTol, distance(art, uZoneCol));
+  else if (uZone > 3.5) z = texture2D(uMasque, vUV).r;
+  if (uInv > 0.5) z = 1.0 - z;
+  gl_FragColor = vec4(mix(art, clamp(c, 0.0, 1.0), clamp(z * uForce, 0.0, 1.0)), 1.0);
+}`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const U = {}; ['uArt', 'uMasque', 'uRes', 'uAsp', 'uGraine', 'uNu', 'uMat', 'uCol', 'uEch', 'uRelief', 'uBrill', 'uIrid', 'uUsure', 'uMode', 'uTeinte', 'uReliefO', 'uForce',
+  'uZone', 'uTol', 'uInv', 'uZoneCol', 'uL', 'uInt', 'uAz'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+gl.uniform1i(U.uArt, 0); gl.uniform1i(U.uMasque, 1);
+function texture(unite) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); return t; }
+const texArt = texture(0), texMasque = texture(1);
+function charger(t, unite, src) { gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); }
+
+/* ------------------------------------------------------------ État */
+const MAX_COTE = 1600;
+const etat = {
+  W: 0, H: 0, source: null,           // { kind: 'exemple'|'image'|'biblio', cle?, blob?, id? }
+  vivant: null,                        // iframe d'une œuvre animée de la bibliothèque
+  mat: 0, graine: 0, zoneCol: [0.5, 0.5, 0.5], inv: false, nu: false,
+  outil: 'peindre', masque: null, masqueSale: true, peint: false,
+  t0: performance.now(), doigt: null, nom: '', idBiblio: null,
+  pilote: null,                        // temps imposé par la projection
+};
+const toile = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+function chargerImg(url) { return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; }); }
+function dimensionner(w, h) {
+  const k = Math.min(1, MAX_COTE / Math.max(w, h)); const W = Math.round(w * k), H = Math.round(h * k);
+  const garder = etat.masque && etat.W === W && etat.H === H;
+  etat.W = W; etat.H = H;
+  for (const c of [glCanvas, ov]) { c.width = W; c.height = H; }
+  if (!garder) { etat.masque = toile(W, H); const x = etat.masque.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, W, H); etat.masqueSale = true; }
+  ajusterCadre();
+}
+function ajusterCadre() {
+  if (!etat.W) return;
+  const r = $('scene').getBoundingClientRect(), k = Math.min((r.width - 12) / etat.W, (r.height - 12) / etat.H);
+  $('cadre').style.width = Math.floor(etat.W * k) + 'px'; $('cadre').style.height = Math.floor(etat.H * k) + 'px';
+}
+addEventListener('resize', ajusterCadre);
+async function poserImage(img, source) {
+  arreterVivant();
+  dimensionner(img.naturalWidth || img.width, img.naturalHeight || img.height);
+  const c = toile(etat.W, etat.H); c.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H);
+  etat.imageCanvas = c; charger(texArt, 0, c); etat.source = source;
+  $('attente').classList.remove('visible');
+}
+function arreterVivant() { if (etat.vivant) { etat.vivant.remove(); etat.vivant = null; } }
+function poserVivant(o) {
+  // une œuvre animée : sa page tourne cachée, et on lit son image à chaque instant
+  arreterVivant(); etat.imageCanvas = null;
+  $('attente').textContent = 'L\'œuvre se prépare…'; $('attente').classList.add('visible');
+  const f = document.createElement('iframe');
+  f.src = (o.type === 'forme' ? 'index.html' : 'matiere.html') + '#biblio:' + encodeURIComponent(o.id);
+  f.style.cssText = 'width:240px;height:400px;border:0'; $('sources-cachees').appendChild(f);
+  etat.vivant = f; etat.source = { kind: 'biblio', id: o.id }; etat.vivantPret = false;
+}
+function majVivant(T) {
+  if (!etat.vivant) return true;
+  try {
+    const w = etat.vivant.contentWindow, AV = w.atelierVivant;
+    if (!AV || !AV.pret()) return false;
+    if (w.vivant && window.vivant) Object.assign(w.vivant, window.vivant);
+    AV.poser(T); const c = AV.canvas;
+    if (!etat.vivantPret) { etat.vivantPret = true; dimensionner(c.width, c.height); $('attente').classList.remove('visible'); }
+    charger(texArt, 0, c); return true;
+  } catch (e) { return false; }
+}
+
+/* ------------------------------------------------------------ Rendu */
+window.vivant = { b: 0, m: 0, a: 0, k: 0, tourne: 0, dernier: 0 };   // la musique, écrite par la projection
+function hexVers(c) { return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255); }
+const val = id => +$(id).value;
+function angleLumiere(T) {
+  const D = Math.max(2, val('duree')), base = val('angle') * Math.PI / 180, mv = +$('mouvement').value;
+  if (mv === 1) return base + 2 * Math.PI * T / D;
+  if (mv === 2) return base + 0.7 * Math.sin(2 * Math.PI * T / D);
+  if (mv === 3 && etat.doigt) return etat.doigt[0];
+  return base;
+}
+function hauteurLumiere() { return (+$('mouvement').value === 3 && etat.doigt ? etat.doigt[1] : val('hauteur')) * Math.PI / 180; }
+function dessiner(ts) {
+  const T = etat.pilote !== null ? etat.pilote : (ts - etat.t0) / 1000;
+  if (etat.W && majVivant(T)) {
+    if (etat.masqueSale) { charger(texMasque, 1, etat.masque); etat.masqueSale = false; }
+    const V = window.vivant, dtV = Math.min(0.1, Math.max(0, (ts - (V.dernier || ts)) / 1000)); V.dernier = ts;
+    V.tourne += dtV * V.b * V.k * 1.2;   // les basses poussent la lumière
+    const az = angleLumiere(T) + V.tourne, el = hauteurLumiere();
+    gl.viewport(0, 0, etat.W, etat.H);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texArt);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texMasque);
+    gl.uniform2f(U.uRes, etat.W, etat.H); gl.uniform1f(U.uAsp, etat.W / etat.H);
+    gl.uniform1f(U.uGraine, etat.graine); gl.uniform1f(U.uNu, etat.nu ? 1 : 0);
+    gl.uniform1i(U.uMat, etat.mat); gl.uniform3fv(U.uCol, hexVers($('couleur').value));
+    gl.uniform1f(U.uEch, 1 + val('echelle') / 100 * 14); gl.uniform1f(U.uRelief, val('relief') / 100 * 2);
+    gl.uniform1f(U.uBrill, val('brillance') / 100); gl.uniform1f(U.uIrid, val('irisation') / 100 * (1 + 0.6 * V.m * V.k)); gl.uniform1f(U.uUsure, val('usure') / 100);
+    gl.uniform1f(U.uMode, +$('mode').value); gl.uniform1f(U.uTeinte, val('teinte') / 100); gl.uniform1f(U.uReliefO, val('relief-oeuvre') / 100 * 2); gl.uniform1f(U.uForce, val('force') / 100);
+    gl.uniform1f(U.uZone, +$('zone').value); gl.uniform1f(U.uTol, 0.08 + val('tolerance') / 100 * 0.7); gl.uniform1f(U.uInv, etat.inv ? 1 : 0); gl.uniform3fv(U.uZoneCol, etat.zoneCol);
+    gl.uniform3f(U.uL, Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el));
+    gl.uniform1f(U.uInt, val('intensite') / 100 * (1 + V.k * (0.9 * V.b + 0.4 * V.a))); gl.uniform1f(U.uAz, az);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  if (etat.export && T >= etat.export.fin) finVideo();
+  dessinerSurcouche();
+  if (etat.pilote === null) requestAnimationFrame(dessiner);
+}
+function dessinerSurcouche() {
+  octx.clearRect(0, 0, ov.width, ov.height);
+  if (etat.export || document.body.classList.contains('vivant')) return;
+  if (+$('zone').value === 4 && etat.voirMasque) {
+    octx.save(); octx.globalAlpha = 0.35; octx.drawImage(teinteMasque(), 0, 0); octx.restore();
+  }
+  if (etat.curseur && +$('zone').value === 4) {
+    const r = val('taille') * etat.W / 1000;
+    octx.beginPath(); octx.arc(etat.curseur[0], etat.curseur[1], r, 0, 7); octx.lineWidth = Math.max(1, etat.W / 600); octx.strokeStyle = 'rgba(224,180,76,.9)'; octx.stroke();
+  }
+}
+let toileTeinte = null;
+function teinteMasque() {   // le masque montré en rouge pendant qu'on peint
+  if (!toileTeinte || toileTeinte.width !== etat.W) toileTeinte = toile(etat.W, etat.H);
+  const x = toileTeinte.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.fillStyle = '#d9705a'; x.fillRect(0, 0, etat.W, etat.H);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(masqueAlpha(), 0, 0); return toileTeinte;
+}
+let toileAlpha = null;
+function masqueAlpha() {
+  if (!toileAlpha || toileAlpha.width !== etat.W) toileAlpha = toile(etat.W, etat.H);
+  const x = toileAlpha.getContext('2d'), d = etat.masque.getContext('2d').getImageData(0, 0, etat.W, etat.H), o = x.createImageData(etat.W, etat.H);
+  for (let i = 0; i < d.data.length; i += 4) { o.data[i + 3] = d.data[i]; }
+  x.putImageData(o, 0, 0); return toileAlpha;
+}
+
+/* ------------------------------------------------------------ Gestes : pinceau, couleur touchée, lumière au doigt */
+function versImage(e) { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * etat.W, (e.clientY - r.top) / r.height * etat.H]; }
+let peinture = null;
+function coup(a, b) {
+  const x = etat.masque.getContext('2d'), r = val('taille') * etat.W / 1000, dur = 1 - val('douceur-pinceau') / 100;
+  const pas = Math.max(1, r * 0.25), n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / pas));
+  for (let i = 1; i <= n; i++) {
+    const px = a[0] + (b[0] - a[0]) * i / n, py = a[1] + (b[1] - a[1]) * i / n;
+    const g = x.createRadialGradient(px, py, r * dur * 0.95, px, py, r);
+    const c = etat.outil === 'peindre' ? '255,255,255' : '0,0,0';
+    g.addColorStop(0, `rgba(${c},${0.35 + 0.65 * dur})`); g.addColorStop(1, `rgba(${c},0)`);
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+  }
+  etat.masqueSale = true; etat.peint = true;
+}
+function lumiereAuDoigt(e) {
+  const p = versImage(e), dx = p[0] / etat.W - 0.5, dy = 0.5 - p[1] / etat.H, d = Math.min(1, Math.hypot(dx, dy) * 2);
+  etat.doigt = [Math.atan2(dy, dx), 85 - d * 75];
+}
+ov.addEventListener('pointerdown', e => {
+  if (!etat.W) return;
+  const zone = +$('zone').value, p = versImage(e);
+  if (zone === 4) { peinture = p; etat.voirMasque = true; coup(p, p); ov.setPointerCapture(e.pointerId); return; }
+  if (zone === 3) {
+    // couleur moyenne autour du point touché, lue dans l'image affichée sans texture
+    const c = toile(1, 1), x = c.getContext('2d'), src = etat.imageCanvas || (etat.vivant && etat.vivant.contentWindow.atelierVivant.canvas);
+    if (!src) return;
+    x.drawImage(src, p[0] - 4, p[1] - 4, 9, 9, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data;
+    etat.zoneCol = [d[0] / 255, d[1] / 255, d[2] / 255]; $('pastille').style.background = `rgb(${d[0]},${d[1]},${d[2]})`;
+    message('Couleur choisie : la matière se pose sur les zones de cette teinte.'); return;
+  }
+  if (+$('mouvement').value === 3) { lumiereAuDoigt(e); ov.setPointerCapture(e.pointerId); peinture = 'lumiere'; }
+});
+ov.addEventListener('pointermove', e => {
+  if (!etat.W) return;
+  etat.curseur = versImage(e);
+  if (peinture === 'lumiere') lumiereAuDoigt(e);
+  else if (peinture) { const p = versImage(e); coup(peinture, p); peinture = p; }
+  else if (+$('mouvement').value === 3 && e.pointerType === 'mouse') lumiereAuDoigt(e);
+});
+const finPeinture = () => { peinture = null; };
+ov.addEventListener('pointerup', finPeinture); ov.addEventListener('pointercancel', finPeinture);
+ov.addEventListener('pointerleave', () => { etat.curseur = null; });
+
+/* ------------------------------------------------------------ Interface */
+function majMatieres() {
+  const box = $('matieres'); box.innerHTML = '';
+  MATIERES.forEach((m, i) => {
+    const b = document.createElement('button'); b.innerHTML = `<i style="background:${m.couleur}"></i>${m.nom}`;
+    b.classList.toggle('on', i === etat.mat); b.onclick = () => choisirMatiere(i); box.appendChild(b);
+  });
+}
+function choisirMatiere(i, garderReglages = false) {
+  etat.mat = i; const m = MATIERES[i];
+  // le nom proposé suit la matière tant qu'on ne l'a pas changé soi-même
+  const n = $('nom-oeuvre').value, ancien = MATIERES.find(x => n.endsWith(' — ' + x.nom.toLowerCase()));
+  if (ancien) $('nom-oeuvre').value = n.slice(0, n.length - ancien.nom.length) + m.nom.toLowerCase();
+  if (!garderReglages) { $('couleur').value = m.couleur; $('echelle').value = m.ech; $('brillance').value = m.brill; $('irisation').value = m.irid; $('usure').value = m.us; }
+  $('nom-usure').textContent = m.usure; majMatieres();
+}
+function majZone() {
+  const z = +$('zone').value;
+  document.body.classList.toggle('pinceau', z === 4); document.body.classList.toggle('zone-couleur', z === 3);
+  if (z === 4) { etat.voirMasque = true; if (!etat.peint) message('Peins là où la matière doit se poser.'); }
+  if (z === 3) message('Touche l\'image sur la couleur à habiller.');
+}
+$('zone').onchange = majZone;
+$('b-peindre').onclick = () => { etat.outil = 'peindre'; $('b-peindre').classList.add('on'); $('b-gommer').classList.remove('on'); };
+$('b-gommer').onclick = () => { etat.outil = 'gommer'; $('b-gommer').classList.add('on'); $('b-peindre').classList.remove('on'); };
+$('b-masque-vider').onclick = () => { const x = etat.masque.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, etat.W, etat.H); etat.masqueSale = true; etat.peint = false; };
+$('b-masque-plein').onclick = () => { const x = etat.masque.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, etat.W, etat.H); etat.masqueSale = true; etat.peint = true; };
+$('b-inverser').onclick = () => { etat.inv = !etat.inv; $('b-inverser').classList.toggle('on', etat.inv); };
+$('b-graine').onclick = () => { etat.graine = Math.floor(Math.random() * 1000) / 10; };
+$('b-avant').onpointerdown = () => { etat.nu = true; }; $('b-avant').onpointerup = $('b-avant').onpointerleave = () => { etat.nu = false; };
+$('b-avant').onclick = e => e.preventDefault();
+$('mouvement').onchange = () => { if (+$('mouvement').value === 3) message('Promène le doigt (ou la souris) sur l\'image : la lumière suit.'); };
+
+// sources : exemples, bibliothèque (vivantes), import
+const EXEMPLES = { equus: ['Equus Igneus', 'equus-igneus.jpg'], soleil: ['Soleil sur gouttes', 'soleil-fond.jpg'] };
+let listeBiblio = [];
+async function majSources(valeur) {
+  try { listeBiblio = await Bibliotheque.lister(); } catch (e) { listeBiblio = []; }
+  const sel = $('source'), v = valeur !== undefined ? valeur : sel.value; sel.innerHTML = '';
+  for (const k in EXEMPLES) sel.add(new Option(EXEMPLES[k][0], 'ex:' + k));
+  const anim = listeBiblio.filter(o => o.type === 'matiere' || o.type === 'forme');
+  if (anim.length) { const g = document.createElement('optgroup'); g.label = 'Mes œuvres animées (restent vivantes)';
+    for (const o of anim) g.appendChild(new Option(o.nom, 'bib:' + o.id)); sel.appendChild(g); }
+  if (etat.source && etat.source.kind === 'image') sel.add(new Option('Peinture importée', 'imp'));
+  if ([...sel.options].some(o => o.value === v)) sel.value = v;
+  const tex = listeBiblio.filter(o => o.type === 'texture'), b = $('biblio');
+  b.innerHTML = '<option value="">' + (tex.length ? 'Reprendre une œuvre texturée…' : 'Aucune œuvre texturée gardée') + '</option>';
+  for (const o of tex) b.add(new Option(o.nom, o.id));
+}
+async function choisirSource(v) {
+  if (v.startsWith('ex:')) { const [nom, url] = EXEMPLES[v.slice(3)]; etat.nom = nom; $('nom-oeuvre').value = nom + ' — ' + MATIERES[etat.mat].nom.toLowerCase();
+    await poserImage(await chargerImg(url), { kind: 'exemple', cle: v.slice(3) }); }
+  else if (v.startsWith('bib:')) { const o = listeBiblio.find(x => x.id === v.slice(4)); if (o) { poserVivant(o); $('nom-oeuvre').value = o.nom + ' — ' + MATIERES[etat.mat].nom.toLowerCase(); } }
+}
+$('source').onchange = () => { etat.idBiblio = null; if ($('source').value !== 'imp') choisirSource($('source').value); };
+$('b-importer').onclick = () => $('fichier').click();
+$('fichier').onchange = async () => {
+  const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
+  etat.idBiblio = null;
+  await poserImage(await chargerImg(URL.createObjectURL(f)), { kind: 'image', blob: f });
+  $('nom-oeuvre').value = f.name.replace(/\.[^.]+$/, '') + ' — ' + MATIERES[etat.mat].nom.toLowerCase();
+  await majSources('imp');
+};
+
+/* ------------------------------------------------------------ Sorties */
+const REGLAGES = ['couleur', 'echelle', 'relief', 'brillance', 'irisation', 'usure', 'mode', 'teinte', 'relief-oeuvre', 'force', 'zone', 'tolerance', 'mouvement', 'angle', 'hauteur', 'intensite', 'duree'];
+function lireReglages() { const r = { mat: etat.mat, graine: etat.graine, inv: etat.inv, zoneCol: etat.zoneCol }; for (const id of REGLAGES) r[id] = $(id).value; return r; }
+function appliquerReglages(r) {
+  choisirMatiere(r.mat, true); for (const id of REGLAGES) if (r[id] !== undefined) $(id).value = r[id];
+  $('nom-usure').textContent = MATIERES[etat.mat].usure;
+  etat.graine = r.graine || 0; etat.inv = !!r.inv; $('b-inverser').classList.toggle('on', etat.inv);
+  etat.zoneCol = r.zoneCol || [0.5, 0.5, 0.5]; $('pastille').style.background = `rgb(${etat.zoneCol.map(v => Math.round(v * 255)).join(',')})`;
+  majZone();
+}
+async function sauver(nom, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+}
+$('b-image').onclick = () => glCanvas.toBlob(b => { sauver('texture.png', b); message('Image enregistrée (' + etat.W + ' × ' + etat.H + ').'); }, 'image/png');
+$('b-video').onclick = () => {
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = window.MediaRecorder && types.find(t => MediaRecorder.isTypeSupported(t));
+  if (!type) { message('L\'enregistrement vidéo n\'est pas pris en charge par ce navigateur.'); return; }
+  const morceaux = [], rec = new MediaRecorder(glCanvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 14e6 });
+  rec.ondataavailable = ev => ev.data.size && morceaux.push(ev.data);
+  rec.onstop = () => sauver('texture.' + (type.includes('mp4') ? 'mp4' : 'webm'), new Blob(morceaux, { type: type.split(';')[0] }));
+  etat.t0 = performance.now(); etat.export = { rec, fin: Math.max(2, val('duree')) }; rec.start();
+  message('Enregistrement d\'une boucle de lumière (' + val('duree') + ' s)…');
+};
+function finVideo() { const e = etat.export; etat.export = null; if (e.rec.state !== 'inactive') e.rec.stop(); }
+$('b-garder').onclick = async () => {
+  if (!etat.W || !etat.source) return;
+  const nom = ($('nom-oeuvre').value || 'Sans titre').trim();
+  try {
+    const src = etat.source.kind === 'image' ? { kind: 'image', blob: etat.source.blob } : { ...etat.source };
+    const id = await Bibliotheque.garder({ id: etat.idBiblio && etat.nom === nom ? etat.idBiblio : undefined, nom, type: 'texture', ratio: etat.W / etat.H,
+      vignette: Bibliotheque.vignette(glCanvas), source: src, masque: etat.peint ? await Bibliotheque.versBlob(etat.masque, 'image/png') : null, reglages: lireReglages() });
+    etat.idBiblio = id; etat.nom = nom; await majSources();
+    message('« ' + nom + ' » est dans la bibliothèque : elle apparaît dans Projection, avec sa lumière vivante.');
+  } catch (e) { console.warn(e); message('Impossible de garder l\'œuvre ici (' + (e && e.message || e) + ').'); }
+};
+async function reprendre(id) {
+  const o = await Bibliotheque.lire(id); if (!o) throw new Error('absente');
+  appliquerReglages(o.reglages);
+  const s = o.source;
+  if (s.kind === 'exemple') await poserImage(await chargerImg(EXEMPLES[s.cle][1]), s);
+  else if (s.kind === 'image') await poserImage(await chargerImg(URL.createObjectURL(s.blob)), s);
+  else if (s.kind === 'biblio') { const b = await Bibliotheque.lire(s.id); if (!b) throw new Error('œuvre d\'origine absente'); poserVivant(b); }
+  if (o.masque) {
+    const img = await chargerImg(URL.createObjectURL(o.masque)), poser = () => { etat.masque.getContext('2d').drawImage(img, 0, 0, etat.W, etat.H); etat.masqueSale = true; etat.peint = true; };
+    if (etat.vivant) { const attendre = () => etat.vivantPret ? poser() : setTimeout(attendre, 200); attendre(); } else poser();
+  }
+  etat.idBiblio = o.id; etat.nom = o.nom; $('nom-oeuvre').value = o.nom;
+  await majSources(s.kind === 'exemple' ? 'ex:' + s.cle : s.kind === 'biblio' ? 'bib:' + s.id : 'imp');
+}
+$('biblio').onchange = async () => { const id = $('biblio').value; $('biblio').value = ''; if (!id) return;
+  try { await reprendre(id); message('Œuvre reprise.'); } catch (e) { console.warn(e); message('Cette œuvre n\'a pas pu être relue (' + e.message + ').'); } };
+Bibliotheque.surChangement(() => majSources());
+
+// pour la projection : l'œuvre texturée se laisse piloter de l'extérieur
+window.atelierVivant = {
+  pret: () => !!(etat.W && (!etat.vivant || etat.vivantPret)),
+  duree: () => Math.max(2, val('duree')),
+  poser(T) { etat.pilote = T; dessiner(performance.now()); },
+  canvas: glCanvas,
+};
+
+/* ------------------------------------------------------------ Démarrage */
+(async () => {
+  majMatieres(); choisirMatiere(0); majZone();
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('biblio:')) document.body.classList.add('vivant');
+  await majSources('ex:equus');
+  try {
+    if (h.startsWith('biblio:')) await reprendre(h.slice(7));
+    else await choisirSource('ex:equus');
+  } catch (e) { console.warn(e); $('attente').textContent = 'Importe une peinture pour commencer.'; $('attente').classList.add('visible'); }
+  requestAnimationFrame(dessiner);
+})();
+</script>
+</body>
+</html>

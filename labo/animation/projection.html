@@ -73,7 +73,7 @@
 <body>
 <header>
   <h1>Atelier mouvement<em>projection · prototype</em></h1>
-  <nav><a href="index.html">Forme</a><a href="matiere.html">Matière</a><a href="projection.html" class="actif">Projection</a></nav>
+  <nav><a href="index.html">Forme</a><a href="matiere.html">Matière</a><a href="textures.html">Textures</a><a href="projection.html" class="actif">Projection</a></nav>
 </header>
 
 <div id="scene">
@@ -89,7 +89,7 @@
 <footer>
   <details id="mode-emploi"><summary>Mode d'emploi</summary>
   <p class="aide">Le cadre noir, c'est l'image projetée. Ajoute une <b>surface</b> et choisis ce qu'elle montre. En mode <b>Coins</b>, tire les quatre coins pour la caler en perspective et l'intérieur pour la déplacer. En mode <b>Grille</b>, tire les points pour épouser un rideau ou un volume. En mode <b>Masque</b>, touche pour poser les points d'une forme à cacher (ou à garder), puis ferme-la. La <b>mire</b> aide à caler.</p>
-  <p class="aide">Tes propres œuvres : dans <b>Forme</b> ou <b>Matière</b>, donne un nom et touche « Garder pour la projection ». Elles apparaissent ici dans « Montre », sous « Mes œuvres », et sont rejouées vivantes (elles restent dans ce navigateur).</p>
+  <p class="aide">Tes propres œuvres : dans <b>Forme</b>, <b>Matière</b> ou <b>Textures</b>, donne un nom et touche « Garder pour la projection ». Elles apparaissent ici dans « Montre », sous « Mes œuvres », et sont rejouées vivantes (elles restent dans ce navigateur).</p>
   <p class="aide">Une <b>scène</b> garde tout ce qui est à l'écran (surfaces, calages, masques, réglages). Touche une scène pour y aller en fondu, ou les touches 1 à 9, espace pour la suivante. <b>Enchaîner seul</b> passe à la suivante après sa durée, en secondes ou en mesures calées sur le tempo (détecté au micro ou tapé avec T). Un contrôleur <b>MIDI</b> peut déclencher scènes et onde : « Apprendre », touche un bouton, puis frappe le pad.</p>
   <p class="aide">Avec le <b>micro</b>, la musique entre dans les œuvres vivantes : les basses font couler et tourner la matière, les médiums changent les couleurs, les aigus font scintiller la lumière (dosage : « Réaction au son »). L'<b>onde</b> part sur un geste (touche O) ou toute seule sur les drops.</p>
   </details>
@@ -386,7 +386,7 @@ function source(cle) {
     // une œuvre de la bibliothèque, rejouée en direct dans sa page d'origine
     s.kind = 'vivant';
     const id = cle.slice(4), creer = o => { const f = document.createElement('iframe');
-      f.src = (o && o.type === 'forme' ? 'index.html' : 'matiere.html') + '#biblio:' + encodeURIComponent(id); $('sources-cachees').appendChild(f); s.el = f; };
+      f.src = ({ forme: 'index.html', texture: 'textures.html' }[o && o.type] || 'matiere.html') + '#biblio:' + encodeURIComponent(id); $('sources-cachees').appendChild(f); s.el = f; };
     if (biblio.has(id)) creer(biblio.get(id)); else majBiblio().then(() => creer(biblio.get(id)));
   } else if (cle.startsWith('imp:')) {
     const im = imports.get(cle.slice(4)); if (!im) return s;
@@ -802,7 +802,7 @@ function majSources() {
   const sel = $('source'); sel.innerHTML = '';
   for (const s of SOURCES) sel.add(new Option(s.nom, s.cle));
   if (biblio.size) { const g = document.createElement('optgroup'); g.label = 'Mes œuvres (bibliothèque)';
-    for (const [id, o] of biblio) g.appendChild(new Option(o.nom + (o.type === 'forme' ? ' — forme' : ' — matière'), 'bib:' + id)); sel.appendChild(g); }
+    for (const [id, o] of biblio) g.appendChild(new Option(o.nom + ({ forme: ' — forme', texture: ' — texture' }[o.type] || ' — matière'), 'bib:' + id)); sel.appendChild(g); }
   for (const [id, im] of imports) sel.add(new Option('Import — ' + im.nom, 'imp:' + id));
 }
 async function majBiblio() {
