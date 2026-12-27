@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Atelier mouvement — projection</title>
+<meta name="claude:search" content="Mode projection d'un atelier d'animation pour peintures : les œuvres vivantes (peintures animées en direct) et les vidéos se posent sur des surfaces calées par leurs quatre coins pour le mapping vidéo, avec une fenêtre de sortie pour le projecteur, une mire de calage et une réaction au son du micro.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --fond: #0f1412; --panneau: #171e1b; --ligne: #2c3833; --texte: #e8e4da; --doux: #9aa59f; --accent: #e0b44c; --accent2: #5fb3a1; --danger: #d9705a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+    font-family: 'Jost', system-ui, sans-serif; font-weight: 300; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; border-bottom: 1px solid var(--ligne); flex-wrap: wrap; }
+  header h1 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.45rem; margin: 0; }
+  header h1 em { color: var(--doux); font-weight: 400; font-size: 1rem; margin-left: .4rem; }
+  header nav { margin-left: auto; display: flex; gap: .4rem; }
+  header nav a { color: var(--doux); text-decoration: none; border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; font-weight: 400; font-size: .95rem; }
+  header nav a.actif { color: var(--accent); border-color: var(--accent); }
+  button, select { font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau);
+    border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; cursor: pointer; min-height: 40px; }
+  select { border-radius: 8px; padding: .45rem .6rem; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+  button.principal { border-color: var(--accent); color: var(--accent); }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  #scene { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: .8rem; }
+  #cadre { position: relative; background: #000; box-shadow: 0 0 0 1px var(--ligne), 0 10px 40px rgba(0,0,0,.5); }
+  #cadre canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { touch-action: none; }
+  #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #2a332f; color: var(--texte);
+    border: 1px solid var(--accent); border-radius: 12px; padding: .7rem 1.1rem; display: none; z-index: 10; max-width: 90vw; }
+  #toast.visible { display: block; }
+  footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); display: grid; gap: .55rem; }
+  .rang { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .2rem; }
+  .aide { color: var(--doux); font-size: .88rem; margin: 0; line-height: 1.4; }
+  label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
+  input[type=range] { accent-color: var(--accent); width: 110px; }
+  input[type=file] { display: none; }
+  #surfaces { display: flex; flex-wrap: wrap; gap: .4rem; }
+  #surfaces button.on { background: #2a2616; color: var(--accent); }
+  #niveau { width: 70px; height: 8px; border-radius: 4px; background: var(--ligne); overflow: hidden; display: inline-block; }
+  #niveau i { display: block; height: 100%; width: 0; background: var(--accent2); }
+  #sources-cachees { position: fixed; left: -4000px; top: 0; width: 240px; height: 400px; opacity: 0; pointer-events: none; }
+  #sources-cachees iframe { width: 240px; height: 400px; border: 0; }
+  /* projection : seule l'image reste, plein cadre */
+  body.projection header, body.projection footer { display: none; }
+  body.projection #scene { padding: 0; }
+  body.projection #cadre { box-shadow: none; }
+  body.projection #ov { display: none; }
+  body.cache-curseur { cursor: none; }
+  #invite { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 2rem;
+    font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-style: italic; color: var(--doux); background: #000; z-index: 5; }
+  #invite.visible { display: flex; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Atelier mouvement<em>projection · prototype</em></h1>
+  <nav><a href="index.html">Forme</a><a href="matiere.html">Matière</a><a href="projection.html" class="actif">Projection</a></nav>
+</header>
+
+<div id="scene">
+  <div id="cadre">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="invite">Sortie projecteur<br>Touche l'écran pour passer en plein écran.</div>
+<div id="sources-cachees"></div>
+
+<footer>
+  <p class="aide">Le cadre noir, c'est l'image du projecteur. Ajoute une <b>surface</b>, choisis ce qu'elle montre, puis tire ses <b>quatre coins</b> pour l'ajuster au mur, au rideau ou à l'objet. Tire l'intérieur pour la déplacer. Mets la <b>mire</b> pour caler, puis ton œuvre. <b>Ouvrir la sortie</b> crée une fenêtre à glisser sur le projecteur ; sur iPad, branche le projecteur et utilise <b>Projeter sur cet écran</b>.</p>
+  <div class="rang">
+    <button id="b-ajouter" class="principal">+ Surface</button>
+    <div id="surfaces"></div>
+    <div class="sep"></div>
+    <label class="champ">Montre <select id="source"></select></label>
+    <button id="b-importer">Importer une image ou une vidéo…</button>
+    <input type="file" id="fichier" accept="image/*,video/*">
+  </div>
+  <div class="rang">
+    <label class="champ">Fusion <select id="mode"><option value="normal">Couvre</option><option value="ecran">Lumière (le noir disparaît)</option></select></label>
+    <label class="champ">Opacité <input type="range" id="opacite" min="0" max="100" value="100"></label>
+    <label class="champ">Bords doux <input type="range" id="doux" min="0" max="100" value="10"></label>
+    <label class="champ">Réaction au son <input type="range" id="son" min="0" max="100" value="40"></label>
+    <button id="b-rect">Remettre droite</button>
+    <button id="b-dupliquer">Dupliquer</button>
+    <button id="b-supprimer" class="danger">Supprimer</button>
+  </div>
+  <div class="rang">
+    <label class="champ">Format du projecteur <select id="format"><option>16:9</option><option>16:10</option><option>4:3</option><option>9:16</option></select></label>
+    <button id="b-micro">🎤 Micro</button><span id="niveau"><i></i></span>
+    <button id="b-noir">Noir</button>
+    <div class="sep"></div>
+    <button id="b-sortie" class="principal">↗ Ouvrir la sortie</button>
+    <button id="b-plein">Projeter sur cet écran</button>
+    <div class="sep"></div>
+    <button id="b-enregistrer">Enregistrer le spectacle</button>
+    <button id="b-ouvrir">Ouvrir…</button>
+    <input type="file" id="fichier-show" accept=".json,application/json">
+  </div>
+</footer>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SORTIE = location.hash === '#sortie';
+const canal = 'BroadcastChannel' in window ? new BroadcastChannel('atelier-projection') : null;
+function message(txt, ms = 3200) { const t = $('toast'); t.textContent = txt; t.classList.add('visible'); clearTimeout(message.h); message.h = setTimeout(() => t.classList.remove('visible'), ms); }
+
+/* ------------------------------------------------------------ Sources */
+// œuvres vivantes : le moteur matière tourne en direct, caché, et sert de texture
+const SOURCES = [
+  { cle: 'mire', nom: 'Mire de calage' },
+  { cle: 'viv:soleil-avenement', nom: 'Soleil — Avènement (vivant, 28 s)' },
+  { cle: 'viv:soleil-etabli', nom: 'Soleil — Établi (vivant)' },
+  { cle: 'viv:soleil-errance', nom: 'Soleil — Errance (vivant)' },
+  { cle: 'viv:equus', nom: 'Equus Igneus — matière (vivant)' },
+  { cle: 'vid:amaryllis', nom: 'Amaryllis — éclosion (vidéo)' },
+];
+const imports = new Map();     // id → { nom, type, blob }
+const FORMATS = { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3, '9:16': 9 / 16 };
+
+let st = {
+  format: '16:9', noir: false, epoch: Date.now(), sel: 0,
+  surfaces: [],
+};
+
+/* ------------------------------------------------------------ WebGL */
+const glc = $('gl'), ov = $('ov'), octx = ov.getContext('2d');
+const gl = glc.getContext('webgl', { premultipliedAlpha: true, alpha: false, antialias: false });
+const VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
+const FS = `precision highp float;
+uniform sampler2D uTex; uniform mat3 uHinv; uniform vec2 uRes;
+uniform float uOp, uDoux, uGain, uSouffle, uMire, uT;
+void main(){
+  vec2 p = vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y);   // 0..1, origine en haut à gauche
+  vec3 h = uHinv * vec3(p, 1.0);
+  if (h.z <= 0.0) discard;
+  vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float bord = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  float a = uDoux > 0.0 ? smoothstep(0.0, uDoux, bord) : 1.0;
+  vec4 c;
+  if (uMire > 0.5) {
+    // mire : grille, diagonales, cercle et bord, pour caler la surface sur le réel
+    float l = 0.0;
+    vec2 q = uv * 8.0; vec2 d = abs(q - floor(q + 0.5));
+    l = max(l, 1.0 - smoothstep(0.0, 0.06, min(d.x, d.y)));
+    l = max(l, 1.0 - smoothstep(0.0, 0.006, abs(uv.x - uv.y)));
+    l = max(l, 1.0 - smoothstep(0.0, 0.006, abs(uv.x + uv.y - 1.0)));
+    float r = length((uv - 0.5) * vec2(1.0, 1.0));
+    l = max(l, 1.0 - smoothstep(0.0, 0.006, abs(r - 0.35)));
+    l = max(l, 1.0 - smoothstep(0.0, 0.012, bord));
+    vec3 col = mix(vec3(0.05), vec3(0.95, 0.75, 0.32), l);
+    if (bord < 0.012) col = vec3(1.0);
+    c = vec4(col, 1.0);
+  } else {
+    vec2 u2 = (uv - 0.5) / uSouffle + 0.5;      // la surface respire avec le son
+    c = texture2D(uTex, clamp(u2, 0.0, 1.0));
+  }
+  c.rgb *= uGain;
+  gl_FragColor = c * a * uOp;
+}`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const U = n => gl.getUniformLocation(prog, n);
+const loc = { tex: U('uTex'), hinv: U('uHinv'), res: U('uRes'), op: U('uOp'), doux: U('uDoux'), gain: U('uGain'), souffle: U('uSouffle'), mire: U('uMire'), t: U('uT') };
+const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const ap = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+gl.uniform1i(loc.tex, 0);
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+
+/* ------------------------------------------------- Homographie (carré unité → quadrilatère) */
+function homographie(q) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+  const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+  let a, b, c, d, e, f, g, h;
+  if (Math.abs(sx) < 1e-12 && Math.abs(sy) < 1e-12) {
+    a = x1 - x0; b = x2 - x1; c = x0; d = y1 - y0; e = y2 - y1; f = y0; g = 0; h = 0;
+  } else {
+    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, den = dx1 * dy2 - dx2 * dy1;
+    g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den;
+    a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; c = x0; d = y1 - y0 + g * y1; e = y3 - y0 + h * y3; f = y0;
+  }
+  return [a, b, c, d, e, f, g, h, 1];   // (u,v,1) → (x,y,w)
+}
+function inverse3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det,
+          B / det, (a * i - c * g) / det, -(a * f - c * d) / det,
+          C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+}
+
+/* ------------------------------------------------- Registre des sources (éléments + textures) */
+const reg = new Map();   // cle → { tex, el, kind, pret, duree, w, h }
+function texture() { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0])); return t; }
+function video(url) {
+  const v = document.createElement('video');
+  v.src = url; v.loop = true; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.crossOrigin = 'anonymous';
+  v.play().catch(() => {}); return v;
+}
+function source(cle) {
+  if (reg.has(cle)) return reg.get(cle);
+  const s = { cle, tex: texture(), pret: false, w: 16, h: 9 };
+  reg.set(cle, s);
+  if (cle === 'mire') { s.kind = 'mire'; s.pret = true; }
+  else if (cle.startsWith('viv:')) {
+    s.kind = 'vivant';
+    const f = document.createElement('iframe');
+    f.src = 'matiere.html#' + cle.slice(4); $('sources-cachees').appendChild(f); s.el = f;
+  } else if (cle === 'vid:amaryllis') {
+    s.kind = 'video';
+    // la transparence passe par le WebM (Chrome, Firefox) ; Safari reçoit la version sur noir, à mettre en « Lumière »
+    const webm = document.createElement('video').canPlayType('video/webm; codecs="vp9"');
+    s.el = video(webm ? 'amaryllis.webm' : 'amaryllis-noir.mp4'); s.noir = !webm;
+  } else if (cle.startsWith('imp:')) {
+    const im = imports.get(cle.slice(4)); if (!im) return s;
+    const url = URL.createObjectURL(im.blob);
+    if (im.type.startsWith('video')) { s.kind = 'video'; s.el = video(url); }
+    else { s.kind = 'image'; const i = new Image(); i.onload = () => { s.pret = 'charger'; s.w = i.width; s.h = i.height; }; i.src = url; s.el = i; }
+  }
+  return s;
+}
+function majSource(s, T) {
+  gl.bindTexture(gl.TEXTURE_2D, s.tex);
+  if (s.kind === 'image') {
+    if (s.pret === 'charger') { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s.el); s.pret = true; }
+  } else if (s.kind === 'video') {
+    const v = s.el;
+    if (v.readyState >= 2) {
+      // toutes les fenêtres suivent la même horloge : la sortie et l'aperçu restent synchrones
+      if (v.duration > 0 && isFinite(v.duration)) {
+        const cible = T % v.duration;
+        if (Math.abs(v.currentTime - cible) > 0.35 && Math.abs(v.currentTime - cible) < v.duration - 0.35) v.currentTime = cible;
+      }
+      if (v.paused) v.play().catch(() => {});
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); s.pret = true; s.w = v.videoWidth; s.h = v.videoHeight;
+    }
+  } else if (s.kind === 'vivant') {
+    try {
+      const w = s.el.contentWindow, c = w.document.getElementById('gl');
+      if (!c || !w.eval('typeof etat !== "undefined" && etat.fond && etat.strates && etat.strates.length > 0')) return;
+      const D = w.eval('etat.duree');
+      w.eval('etat.pause = true; tPause = ' + ((T % D) / D).toFixed(6) + ';');
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); s.pret = true; s.w = c.width; s.h = c.height;
+    } catch (e) { /* l'œuvre se prépare encore */ }
+  }
+}
+
+/* ------------------------------------------------- Son (micro) */
+const son = { on: false, niveau: 0, lent: 0, an: null, data: null };
+async function basculerMicro() {
+  if (son.on) { son.on = false; son.stream.getTracks().forEach(t => t.stop()); $('b-micro').classList.remove('on'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const AC = window.AudioContext || window.webkitAudioContext; son.ctx = son.ctx || new AC(); await son.ctx.resume();
+    son.an = son.ctx.createAnalyser(); son.an.fftSize = 1024; son.ctx.createMediaStreamSource(stream).connect(son.an);
+    son.data = new Uint8Array(son.an.fftSize); son.stream = stream; son.on = true; $('b-micro').classList.add('on');
+    message('Micro actif : les surfaces respirent avec la musique.');
+  } catch (e) { message('Micro refusé ou indisponible.'); }
+}
+function lireSon() {
+  if (!son.on) { son.niveau *= 0.9; return; }
+  son.an.getByteTimeDomainData(son.data);
+  let e = 0; for (let i = 0; i < son.data.length; i++) { const x = (son.data[i] - 128) / 128; e += x * x; }
+  const rms = Math.sqrt(e / son.data.length);
+  son.lent += (rms - son.lent) * 0.01;                       // niveau moyen de la salle
+  const v = Math.max(0, Math.min(1, (rms - son.lent * 0.8) * 6)); // ce qui dépasse : les attaques, les basses qui frappent
+  son.niveau = v > son.niveau ? son.niveau + (v - son.niveau) * 0.6 : son.niveau * 0.9;
+}
+
+/* ------------------------------------------------- Rendu */
+function tailleCadre() {
+  const r = $('scene').getBoundingClientRect(), A = FORMATS[st.format] || 16 / 9;
+  let w, h;
+  if (SORTIE || document.body.classList.contains('projection')) { w = innerWidth; h = innerHeight; }
+  else { const pad = 16; w = Math.min(r.width - pad, (r.height - pad) * A); h = w / A; }
+  $('cadre').style.width = Math.floor(w) + 'px'; $('cadre').style.height = Math.floor(h) + 'px';
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
+  if (glc.width !== W || glc.height !== H) { glc.width = W; glc.height = H; ov.width = W; ov.height = H; }
+}
+let dernierEnvoiSon = 0;
+function dessiner() {
+  tailleCadre();
+  const T = (Date.now() - st.epoch) / 1000;
+  if (!SORTIE) {
+    lireSon(); $('niveau').firstChild.style.width = (son.niveau * 100).toFixed(0) + '%';
+    if (canal && performance.now() - dernierEnvoiSon > 33) { canal.postMessage({ type: 'son', v: son.niveau }); dernierEnvoiSon = performance.now(); }
+  }
+  gl.viewport(0, 0, glc.width, glc.height);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!st.noir) {
+    gl.enable(gl.BLEND); gl.uniform2f(loc.res, glc.width, glc.height); gl.uniform1f(loc.t, T);
+    const vus = new Set();
+    for (const s of st.surfaces) {
+      const src = source(s.src);
+      if (!vus.has(s.src)) { majSource(src, T); vus.add(s.src); }
+      if (!src.pret) continue;
+      const Hi = inverse3(homographie(s.q));
+      gl.uniformMatrix3fv(loc.hinv, false, [Hi[0], Hi[3], Hi[6], Hi[1], Hi[4], Hi[7], Hi[2], Hi[5], Hi[8]]);
+      const r = s.son * son.niveau;
+      gl.uniform1f(loc.op, s.op); gl.uniform1f(loc.doux, s.doux * 0.25);
+      gl.uniform1f(loc.gain, 1 + 0.55 * r); gl.uniform1f(loc.souffle, 1 + 0.035 * r);
+      gl.uniform1f(loc.mire, src.kind === 'mire' ? 1 : 0);
+      if (s.mode === 'ecran' || src.noir) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindTexture(gl.TEXTURE_2D, src.tex);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+  if (!SORTIE) dessinerPoignees();
+  requestAnimationFrame(dessiner);
+}
+
+/* ------------------------------------------------- Édition (poignées, gestes) */
+const surf = () => st.surfaces[st.sel];
+function enPixels(p) { return [p[0] * ov.width, p[1] * ov.height]; }
+function dessinerPoignees() {
+  octx.clearRect(0, 0, ov.width, ov.height);
+  if (document.body.classList.contains('projection')) return;
+  const k = ov.width / $('cadre').clientWidth;
+  st.surfaces.forEach((s, i) => {
+    const pts = s.q.map(enPixels), choisie = i === st.sel;
+    octx.beginPath(); pts.forEach((p, j) => j ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath();
+    octx.lineWidth = (choisie ? 2 : 1) * k; octx.strokeStyle = choisie ? '#e0b44c' : 'rgba(232,228,218,.35)'; octx.stroke();
+    if (choisie) pts.forEach((p, j) => {
+      octx.beginPath(); octx.arc(p[0], p[1], 11 * k, 0, 7); octx.fillStyle = 'rgba(224,180,76,.25)'; octx.fill();
+      octx.lineWidth = 2 * k; octx.strokeStyle = '#e0b44c'; octx.stroke();
+      octx.fillStyle = '#e0b44c'; octx.font = `${12 * k}px Jost, sans-serif`; octx.fillText(String(j + 1), p[0] + 14 * k, p[1] - 10 * k);
+    });
+  });
+}
+function dansQuad(p, q) {
+  let dedans = false;
+  for (let i = 0, j = 3; i < 4; j = i++) {
+    const [xi, yi] = q[i], [xj, yj] = q[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) dedans = !dedans;
+  }
+  return dedans;
+}
+let geste = null;
+function pointNorm(e) { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+ov.addEventListener('pointerdown', e => {
+  const p = pointNorm(e), r = ov.getBoundingClientRect();
+  const s = surf();
+  if (s) {
+    let best = -1, bd = 1e9;
+    s.q.forEach((c, j) => { const d = Math.hypot((c[0] - p[0]) * r.width, (c[1] - p[1]) * r.height); if (d < bd) { bd = d; best = j; } });
+    if (bd < 28) { geste = { coin: best, depart: p }; ov.setPointerCapture(e.pointerId); return; }
+  }
+  for (let i = st.surfaces.length - 1; i >= 0; i--) {
+    if (dansQuad(p, st.surfaces[i].q)) {
+      if (i !== st.sel) { st.sel = i; majInterface(); }
+      geste = { tout: true, depart: p, q0: st.surfaces[i].q.map(c => c.slice()) }; ov.setPointerCapture(e.pointerId); return;
+    }
+  }
+});
+ov.addEventListener('pointermove', e => {
+  if (!geste) return; const p = pointNorm(e), s = surf(); if (!s) return;
+  if (geste.coin !== undefined) s.q[geste.coin] = [p[0], p[1]];
+  else { const dx = p[0] - geste.depart[0], dy = p[1] - geste.depart[1]; s.q = geste.q0.map(c => [c[0] + dx, c[1] + dy]); }
+  changer(false);
+});
+const finGeste = () => { if (geste) { geste = null; changer(); } };
+ov.addEventListener('pointerup', finGeste); ov.addEventListener('pointercancel', finGeste);
+// réglage fin au clavier : flèches = 1 px sur toute la surface (Maj : 10 px)
+addEventListener('keydown', e => {
+  if (SORTIE) return;
+  if (e.key === 'Escape' && document.body.classList.contains('projection')) { sortirProjection(); return; }
+  const s = surf(); if (!s || !e.key.startsWith('Arrow')) return;
+  const px = (e.shiftKey ? 10 : 1) / ov.clientWidth, py = (e.shiftKey ? 10 : 1) / ov.clientHeight;
+  const d = { ArrowLeft: [-px, 0], ArrowRight: [px, 0], ArrowUp: [0, -py], ArrowDown: [0, py] }[e.key];
+  s.q = s.q.map(c => [c[0] + d[0], c[1] + d[1]]); changer(); e.preventDefault();
+});
+
+/* ------------------------------------------------- Surfaces */
+function quadPour(cle, cx = 0.5, cy = 0.5, haut = 0.6) {
+  // un rectangle aux proportions de la source, centré
+  const src = reg.get(cle), A = FORMATS[st.format] || 16 / 9;
+  const ratio = src && src.pret && src.kind !== 'mire' ? src.w / src.h : (cle.startsWith('viv:soleil') || cle === 'vid:amaryllis' ? 0.66 : 1.3);
+  const h = haut, w = Math.min(0.9, h * ratio / A);
+  return [[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]];
+}
+function nouvelleSurface(cle = 'mire') {
+  const n = st.surfaces.length, cx = 0.5 + (n % 3 - 1) * 0.08, cy = 0.5 + (n % 2) * 0.05;
+  st.surfaces.push({ id: Math.random().toString(36).slice(2, 8), src: cle, q: quadPour(cle, cx, cy), op: 1, mode: 'normal', son: 0.4, doux: 0.1 });
+  st.sel = st.surfaces.length - 1; majInterface(); changer();
+}
+
+/* ------------------------------------------------- Interface */
+function majSources() {
+  const sel = $('source'); sel.innerHTML = '';
+  for (const s of SOURCES) sel.add(new Option(s.nom, s.cle));
+  for (const [id, im] of imports) sel.add(new Option('Import — ' + im.nom, 'imp:' + id));
+}
+function majInterface() {
+  if (SORTIE) return;
+  const box = $('surfaces'); box.innerHTML = '';
+  st.surfaces.forEach((s, i) => {
+    const b = document.createElement('button'); b.textContent = 'Surface ' + (i + 1);
+    b.classList.toggle('on', i === st.sel); b.onclick = () => { st.sel = i; majInterface(); }; box.appendChild(b);
+  });
+  const s = surf(), has = !!s;
+  ['source', 'mode', 'opacite', 'doux', 'son', 'b-rect', 'b-dupliquer', 'b-supprimer'].forEach(id => $(id).disabled = !has);
+  if (s) {
+    if (![...$('source').options].some(o => o.value === s.src)) majSources();
+    $('source').value = s.src; $('mode').value = s.mode;
+    $('opacite').value = Math.round(s.op * 100); $('doux').value = Math.round(s.doux * 100); $('son').value = Math.round(s.son * 100);
+  }
+  $('format').value = st.format; $('b-noir').classList.toggle('on', st.noir);
+}
+function changer(sauver = true) {
+  if (canal) canal.postMessage({ type: 'etat', st });
+  if (sauver) { try { localStorage.setItem('atelier-projection', JSON.stringify(st)); } catch (e) {} }
+}
+
+if (!SORTIE) {
+  $('b-ajouter').onclick = () => nouvelleSurface(st.surfaces.length ? 'viv:soleil-avenement' : 'mire');
+  $('source').onchange = () => { const s = surf(); if (!s) return; s.src = $('source').value;
+    source(s.src);
+    if (reg.get(s.src).noir) s.mode = 'ecran';
+    majInterface(); changer(); };
+  $('mode').onchange = () => { surf().mode = $('mode').value; changer(); };
+  $('opacite').oninput = () => { surf().op = $('opacite').value / 100; changer(); };
+  $('doux').oninput = () => { surf().doux = $('doux').value / 100; changer(); };
+  $('son').oninput = () => { surf().son = $('son').value / 100; changer(); };
+  $('b-rect').onclick = () => { const s = surf(); const c = s.q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    const h = Math.max(0.15, Math.hypot(s.q[3][0] - s.q[0][0], s.q[3][1] - s.q[0][1])); s.q = quadPour(s.src, c[0], c[1], Math.min(0.95, h)); changer(); };
+  $('b-dupliquer').onclick = () => { const s = surf(); st.surfaces.push({ ...s, id: Math.random().toString(36).slice(2, 8), q: s.q.map(c => [c[0] + 0.04, c[1] + 0.04]) }); st.sel = st.surfaces.length - 1; majInterface(); changer(); };
+  $('b-supprimer').onclick = () => { st.surfaces.splice(st.sel, 1); st.sel = Math.max(0, st.sel - 1); majInterface(); changer(); };
+  $('format').onchange = () => { st.format = $('format').value; changer(); };
+  $('b-noir').onclick = () => { st.noir = !st.noir; majInterface(); changer(); };
+  $('b-micro').onclick = basculerMicro;
+  $('b-importer').onclick = () => $('fichier').click();
+  $('fichier').onchange = () => {
+    const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
+    const id = Math.random().toString(36).slice(2, 8);
+    imports.set(id, { nom: f.name, type: f.type, blob: f });
+    if (canal) canal.postMessage({ type: 'import', id, nom: f.name, mime: f.type, blob: f });
+    majSources();
+    if (!surf()) nouvelleSurface('imp:' + id); else { surf().src = 'imp:' + id; source(surf().src); majInterface(); changer(); }
+    message('Importé : ' + f.name + '. Une vidéo sur fond noir se pose bien en « Lumière ».');
+  };
+  $('b-sortie').onclick = () => {
+    const w = window.open('projection.html#sortie', 'atelier-sortie', 'width=960,height=540');
+    if (!w) message('La fenêtre a été bloquée : autorise les fenêtres pour cette page.');
+    else message('Glisse la fenêtre sur le projecteur, puis clique dedans pour le plein écran.');
+  };
+  $('b-plein').onclick = () => {
+    document.body.classList.add('projection');
+    pleinEcran();
+    message('Projection : touche deux fois l\'image (ou Échap) pour revenir.', 2500);
+  };
+  let dernierTap = 0;
+  $('scene').addEventListener('pointerdown', () => {
+    if (!document.body.classList.contains('projection')) return;
+    const n = performance.now(); if (n - dernierTap < 400) sortirProjection(); dernierTap = n;
+  });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('projection')) document.body.classList.remove('projection'); });
+  $('b-enregistrer').onclick = () => {
+    const data = JSON.stringify({ format: 'atelier-projection', version: 1, st: { ...st, epoch: undefined },
+      imports: [...imports.values()].map(i => i.nom) }, null, 1);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    a.download = 'spectacle.json'; document.body.appendChild(a); a.click(); a.remove();
+    message('Spectacle enregistré. Les fichiers importés seront à réimporter à l\'ouverture.');
+  };
+  $('b-ouvrir').onclick = () => $('fichier-show').click();
+  $('fichier-show').onchange = async () => {
+    const f = $('fichier-show').files[0]; $('fichier-show').value = ''; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (d.format !== 'atelier-projection') throw 0;
+      st = { ...d.st, epoch: Date.now() }; st.surfaces.forEach(s => { if (s.src.startsWith('imp:') && !imports.has(s.src.slice(4))) s.src = 'mire'; });
+      majInterface(); changer(); message('Spectacle ouvert.'); }
+    catch (e) { message('Ce fichier n\'est pas un spectacle de l\'atelier.'); }
+  };
+}
+function pleinEcran() {
+  const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (f) { try { Promise.resolve(f.call(d)).catch(() => {}); } catch (e) {} }
+}
+function sortirProjection() {
+  document.body.classList.remove('projection');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+/* ------------------------------------------------- Liaison entre fenêtres */
+if (canal) canal.onmessage = ev => {
+  const m = ev.data;
+  if (SORTIE) {
+    if (m.type === 'etat') st = m.st;
+    else if (m.type === 'son') son.niveau = m.v;
+    else if (m.type === 'import' && !imports.has(m.id)) imports.set(m.id, { nom: m.nom, type: m.mime, blob: m.blob });
+  } else if (m.type === 'demande') {
+    for (const [id, im] of imports) canal.postMessage({ type: 'import', id, nom: im.nom, mime: im.type, blob: im.blob });
+    canal.postMessage({ type: 'etat', st });
+  }
+};
+
+/* ------------------------------------------------- Démarrage */
+if (SORTIE) {
+  document.body.classList.add('projection');
+  document.title = 'Sortie — atelier projection';
+  $('invite').classList.add('visible');
+  addEventListener('pointerdown', () => {
+    $('invite').classList.remove('visible');
+    pleinEcran();
+  });
+  let h; addEventListener('pointermove', () => { document.body.classList.remove('cache-curseur'); clearTimeout(h); h = setTimeout(() => document.body.classList.add('cache-curseur'), 1500); });
+  if (canal) canal.postMessage({ type: 'demande' });
+  else $('invite').textContent = 'Ce navigateur ne relie pas les fenêtres. Utilise « Projeter sur cet écran ».';
+} else {
+  majSources();
+  try { const d = JSON.parse(localStorage.getItem('atelier-projection') || 'null');
+    if (d && d.surfaces) { st = { ...d, epoch: Date.now(), noir: false }; st.surfaces = st.surfaces.filter(s => !s.src.startsWith('imp:')); st.sel = Math.min(st.sel, st.surfaces.length - 1); }
+  } catch (e) {}
+  if (!st.surfaces.length) {
+    st.surfaces.push({ id: 'a', src: 'viv:soleil-avenement', q: [[0.36, 0.08], [0.64, 0.1], [0.63, 0.9], [0.37, 0.92]], op: 1, mode: 'normal', son: 0.4, doux: 0.1 });
+    st.surfaces.push({ id: 'b', src: 'vid:amaryllis', q: [[0.05, 0.3], [0.3, 0.27], [0.31, 0.75], [0.06, 0.72]], op: 1, mode: 'normal', son: 0.6, doux: 0 });
+    st.surfaces.push({ id: 'c', src: 'mire', q: [[0.7, 0.25], [0.95, 0.3], [0.94, 0.7], [0.69, 0.74]], op: 1, mode: 'normal', son: 0, doux: 0 });
+    st.sel = 0;
+  }
+  majInterface(); changer();
+}
+requestAnimationFrame(dessiner);
+</script>
+</body>
+</html>
