@@ -189,7 +189,7 @@ uniform float uEch, uRelief, uBrill, uIrid, uUsure;
 uniform float uMode, uTeinte, uReliefO, uForce;
 uniform float uZone, uTol, uInv;
 uniform vec3 uZoneCol;
-uniform vec3 uL; uniform float uInt, uAz;
+uniform vec3 uL; uniform float uInt, uAz, uMelange;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 17.1)); }
@@ -301,7 +301,7 @@ M matiere(vec2 p) {
     vec2 q = p * 0.32 + uGraine * vec2(0.13, 0.29);
     // deux lectures décalées, mêlées par plages, pour que la répétition ne se voie pas
     vec2 q2 = q + vec2(0.5, 0.37);
-    float w = smoothstep(0.38, 0.62, fbm(q * 0.6 + 11.0));
+    float w = smoothstep(0.38, 0.62, fbm(q * 0.6 + 11.0)) * uMelange;
     vec3 a = mix(texture2D(uPA, q).rgb, texture2D(uPA, q2).rgb, w);
     vec4 c = mix(texture2D(uPC, q), texture2D(uPC, q2), w);
     m.a = mix(a, lum(a) * uCol / max(0.2, lum(uCol)), uUsure);
@@ -368,7 +368,7 @@ void main() {
     c = albedo * (0.12 + 0.55 * NdL) * lampe + albedo * 2.4 * rasant * (0.35 + 0.65 * NdL) * lampe + albedo * 0.08;
     c += vec3(0.05) * D * NdL * lampe;
   } else {
-    vec3 diffus = albedo * (1.0 - metal) * (NdL * 0.85 + 0.15) * lampe;
+    vec3 diffus = albedo * (1.0 - metal) * (NdL * 0.75 + 0.35) * lampe;
     vec3 spec = D * F * NdL * 0.25 * lampe;
     vec3 env = studio(reflect(-V, N));
     env = mix(env, vec3(0.35), r * 0.85);
@@ -392,7 +392,7 @@ const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, 
 if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
 gl.useProgram(prog);
 const U = {}; ['uArt', 'uMasque', 'uRes', 'uAsp', 'uGraine', 'uNu', 'uMat', 'uCol', 'uEch', 'uRelief', 'uBrill', 'uIrid', 'uUsure', 'uMode', 'uTeinte', 'uReliefO', 'uForce',
-  'uZone', 'uTol', 'uInv', 'uZoneCol', 'uL', 'uInt', 'uAz', 'uPA', 'uPC'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  'uZone', 'uTol', 'uInv', 'uZoneCol', 'uL', 'uInt', 'uAz', 'uPA', 'uPC', 'uMelange'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const aPos = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 gl.uniform1i(U.uArt, 0); gl.uniform1i(U.uMasque, 1); gl.uniform1i(U.uPA, 2); gl.uniform1i(U.uPC, 3);
@@ -490,7 +490,7 @@ function dessiner(ts) {
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texPC);
     gl.uniform2f(U.uRes, etat.W, etat.H); gl.uniform1f(U.uAsp, etat.W / etat.H);
     gl.uniform1f(U.uGraine, etat.graine); gl.uniform1f(U.uNu, etat.nu ? 1 : 0);
-    gl.uniform1i(U.uMat, etat.photo ? 9 : etat.mat); gl.uniform3fv(U.uCol, hexVers($('couleur').value));
+    gl.uniform1i(U.uMat, etat.photo ? 9 : etat.mat); gl.uniform1f(U.uMelange, etat.melange === false ? 0 : 1); gl.uniform3fv(U.uCol, hexVers($('couleur').value));
     gl.uniform1f(U.uEch, 1 + val('echelle') / 100 * 14); gl.uniform1f(U.uRelief, val('relief') / 100 * 2);
     gl.uniform1f(U.uBrill, val('brillance') / 100); gl.uniform1f(U.uIrid, val('irisation') / 100 * (1 + 0.6 * V.m * V.k)); gl.uniform1f(U.uUsure, val('usure') / 100);
     gl.uniform1f(U.uMode, +$('mode').value); gl.uniform1f(U.uTeinte, val('teinte') / 100); gl.uniform1f(U.uReliefO, val('relief-oeuvre') / 100 * 2); gl.uniform1f(U.uForce, val('force') / 100);
@@ -648,7 +648,7 @@ async function choisirPhoto(cle, garderReglages = false) {
     [albedo, carte] = await Promise.all([chargerImg(URL.createObjectURL(o.albedo)), chargerImg(URL.createObjectURL(o.carte))]); reg = o.reglages || {};
   }
   chargerRepete(texPA, 2, albedo); chargerRepete(texPC, 3, carte);
-  etat.photo = cle; etat.nomPhoto = reg.nom || (persos.find(o => 'perso:' + o.id === cle) || {}).nom || 'matière';
+  etat.melange = reg.melange; etat.photo = cle; etat.nomPhoto = reg.nom || (persos.find(o => 'perso:' + o.id === cle) || {}).nom || 'matière';
   if (!garderReglages) {
     $('couleur').value = '#ffffff'; $('usure').value = 0; $('irisation').value = 0;
     $('echelle').value = reg.ech || 35; $('brillance').value = reg.brill !== undefined ? reg.brill : 45; $('relief').value = reg.relief || 45;
