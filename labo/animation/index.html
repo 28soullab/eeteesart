@@ -102,6 +102,7 @@
     <input type="file" id="fichier" accept="image/*">
     <button id="b-ouvrir">Ouvrir un projet…</button>
     <input type="file" id="fichier-projet" accept=".json,application/json">
+    <select id="biblio"><option value="">Reprendre une œuvre gardée…</option></select>
     <span class="sep"></span>
     <button id="b-vers-detour">Suivant : détourer →</button>
   </div>
@@ -152,6 +153,8 @@
     <label class="champ">Rebond <input type="range" id="rebond" min="0" max="100" value="45"></label>
     <span class="sep"></span>
     <button id="b-enregistrer">Enregistrer le projet</button>
+    <input id="nom-oeuvre" type="text" maxlength="60" placeholder="nom de l'œuvre" style="width:10em;font:inherit;background:var(--fond);color:var(--texte);border:1px solid var(--ligne);border-radius:8px;padding:.4rem .5rem;-webkit-user-select:text;user-select:text">
+    <button id="b-garder">Garder pour la projection</button>
     <button id="b-export" class="principal">Exporter la vidéo</button>
     <div id="timeline">
       <button id="b-lecture" class="principal" style="min-width:6.5rem">▶ Lire</button>
@@ -167,6 +170,7 @@
   </div>
 </footer>
 
+<script src="bibliotheque.js"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -938,10 +942,9 @@ function finExport() {
 
 /* ------------------------------------------------------ Projet : enregistrer */
 function versDataURL(c, type) { return c.toDataURL(type || 'image/png', 0.92); }
-$('b-enregistrer').addEventListener('click', () => {
-  if (!etat.mesh) return;
+function projetCourant() {
   const P = etat.mesh.P;
-  const projet = {
+  return {
     format: 'atelier-mouvement', version: 1, W: etat.W, H: etat.H,
     image: versDataURL(etat.imageCanvas, 'image/jpeg'),
     calque: etat.calque ? versDataURL(etat.calque) : null,
@@ -952,8 +955,55 @@ $('b-enregistrer').addEventListener('click', () => {
     cles: etat.cles.map(c => ({ t: c.t, cibles: [...c.cibles].map(([id, q]) => [id, q[0], q[1]]) })),
     pistes: [...etat.pistes].map(([id, g]) => ({ id, t0: g.t0, t1: g.t1, pts: g.pts.map(q => q.map(v => Math.round(v * 1000) / 1000)) })),
   };
-  sauver('projet-animation.json', new Blob([JSON.stringify(projet)], { type: 'application/json' }));
+}
+$('b-enregistrer').addEventListener('click', () => {
+  if (!etat.mesh) return;
+  sauver('projet-animation.json', new Blob([JSON.stringify(projetCourant())], { type: 'application/json' }));
 });
+/* ------------------------------------------------------------ Bibliothèque */
+$('b-garder').addEventListener('click', async () => {
+  if (!etat.mesh) return;
+  if (!etat.pins.length) { message('Pose au moins une épingle et une pose, sinon rien ne bougera en projection.'); return; }
+  const nom = ($('nom-oeuvre').value || etat.nom || 'Sans titre').trim();
+  try {
+    const id = await Bibliotheque.garder({ id: etat.idBiblio && etat.nom === nom ? etat.idBiblio : undefined, nom, type: 'forme',
+      ratio: etat.W / etat.H, vignette: Bibliotheque.vignette(glCanvas), projet: projetCourant() });
+    etat.idBiblio = id; etat.nom = nom; majBiblio();
+    message('« ' + nom + ' » est dans la bibliothèque : elle apparaît dans Projection, vivante.');
+  } catch (e) { console.warn(e); message('Impossible de garder l\'œuvre ici (' + (e && e.message || e) + ').'); }
+});
+async function majBiblio() {
+  const sel = $('biblio');
+  try {
+    const l = (await Bibliotheque.lister()).filter(o => o.type === 'forme');
+    sel.innerHTML = '<option value="">' + (l.length ? 'Reprendre une œuvre gardée…' : 'Aucune œuvre gardée') + '</option>';
+    for (const o of l) sel.add(new Option(o.nom, o.id));
+  } catch (e) { sel.innerHTML = '<option value="">Bibliothèque indisponible ici</option>'; sel.disabled = true; $('b-garder').disabled = true; }
+}
+async function reprendre(id) {
+  const o = await Bibliotheque.lire(id); if (!o) throw new Error('absente');
+  await ouvrirProjet(o.projet); etat.idBiblio = o.id; etat.nom = o.nom; $('nom-oeuvre').value = o.nom;
+}
+$('biblio').addEventListener('change', async () => {
+  const id = $('biblio').value; $('biblio').value = ''; if (!id) return;
+  try { await reprendre(id); } catch (e) { console.warn(e); message('Cette œuvre n\'a pas pu être relue.'); }
+});
+Bibliotheque.surChangement(majBiblio);
+// pour le mode Projection : l'œuvre se laisse piloter de l'extérieur, inertie comprise
+let dernierT = null;
+window.atelierVivant = {
+  pret: () => !!(etat.mesh && etat.etape === 'animer' && etat.arap),
+  duree: () => etat.duree,
+  poser(T) {
+    let dt = dernierT === null ? 1 / 60 : T - dernierT; dernierT = T;
+    if (!(dt > 0) || dt > 0.25) dt = 1 / 60;
+    etat.t = T % etat.duree;
+    etat.cibles = ciblesAuTemps(etat.t);
+    if (etat.pins.length) etat.arap.resoudre(etat.X, etat.cibles, 5);
+    pasPhysique(Math.min(0.05, dt)); dessinerGL(true);
+  },
+  canvas: glCanvas,
+};
 $('b-ouvrir').addEventListener('click', () => $('fichier-projet').click());
 $('fichier-projet').addEventListener('change', async () => {
   const f = $('fichier-projet').files[0]; $('fichier-projet').value = ''; if (!f) return;
@@ -1003,10 +1053,11 @@ async function allerA(etape) {
 document.querySelectorAll('nav.etapes button').forEach(b => b.addEventListener('click', () => allerA(b.dataset.etape)));
 $('b-vers-detour').addEventListener('click', () => allerA('detour'));
 $('b-vers-animer').addEventListener('click', () => allerA('animer'));
-$('b-equus').addEventListener('click', async () => { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-calque.png'); allerA('detour'); });
+$('b-equus').addEventListener('click', async () => { etat.idBiblio = null; etat.nom = 'Equus Igneus'; $('nom-oeuvre').value = etat.nom; await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-calque.png'); allerA('detour'); });
 $('b-importer').addEventListener('click', () => $('fichier').click());
 $('fichier').addEventListener('change', async () => {
   const f = $('fichier').files[0]; if (!f) return;
+  etat.idBiblio = null; etat.nom = f.name.replace(/\.[^.]+$/, ''); $('nom-oeuvre').value = etat.nom;
   const url = URL.createObjectURL(f); await definirImage(await chargerImg(url), null); allerA('detour');
 });
 document.querySelectorAll('[data-outil-detour]').forEach(b => b.addEventListener('click', () => {
@@ -1029,6 +1080,12 @@ $('b-maillage').addEventListener('click', () => { etat.voirMaillage = !etat.voir
 
 // démarrage : Equus Igneus chargé d'emblée
 (async () => {
+  majBiblio();
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('biblio:')) {
+    try { await reprendre(h.slice(7)); return; } catch (e) { console.warn(e); message('Cette œuvre n\'est plus dans la bibliothèque.'); }
+  }
+  etat.nom = 'Equus Igneus'; $('nom-oeuvre').value = etat.nom;
   try { await definirImage(await chargerImg('equus-igneus.jpg'), 'equus-calque.png'); } catch (e) { console.warn(e); }
   allerA('image');
 })();

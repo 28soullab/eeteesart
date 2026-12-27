@@ -89,6 +89,7 @@
 <footer>
   <details id="mode-emploi"><summary>Mode d'emploi</summary>
   <p class="aide">Le cadre noir, c'est l'image projetée. Ajoute une <b>surface</b> et choisis ce qu'elle montre. En mode <b>Coins</b>, tire les quatre coins pour la caler en perspective et l'intérieur pour la déplacer. En mode <b>Grille</b>, tire les points pour épouser un rideau ou un volume. En mode <b>Masque</b>, touche pour poser les points d'une forme à cacher (ou à garder), puis ferme-la. La <b>mire</b> aide à caler.</p>
+  <p class="aide">Tes propres œuvres : dans <b>Forme</b> ou <b>Matière</b>, donne un nom et touche « Garder pour la projection ». Elles apparaissent ici dans « Montre », sous « Mes œuvres », et sont rejouées vivantes (elles restent dans ce navigateur).</p>
   <p class="aide">Une <b>scène</b> garde tout ce qui est à l'écran (surfaces, calages, masques, réglages). Touche une scène pour y aller en fondu, ou les touches 1 à 9, espace pour la suivante. <b>Enchaîner seul</b> passe à la suivante après sa durée, en secondes ou en mesures calées sur le tempo (détecté au micro ou tapé avec T). Un contrôleur <b>MIDI</b> peut déclencher scènes et onde : « Apprendre », touche un bouton, puis frappe le pad.</p>
   <p class="aide">Avec le <b>micro</b>, la musique entre dans les œuvres vivantes : les basses font couler et tourner la matière, les médiums changent les couleurs, les aigus font scintiller la lumière (dosage : « Réaction au son »). L'<b>onde</b> part sur un geste (touche O) ou toute seule sur les drops.</p>
   </details>
@@ -165,6 +166,7 @@
   </div>
 </footer>
 
+<script src="bibliotheque.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -185,6 +187,7 @@ const SOURCES = [
   { cle: 'vid:amaryllis', nom: 'Amaryllis — éclosion (vidéo)' },
 ];
 const imports = new Map();     // id → { nom, type, blob }
+const biblio = new Map();      // œuvres gardées dans Forme et Matière : id → { nom, type, ratio }
 const FORMATS = { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3, '9:16': 9 / 16 };
 
 let st = {
@@ -379,6 +382,12 @@ function source(cle) {
     // la transparence passe par le WebM (Chrome, Firefox) ; Safari reçoit la version sur noir, posée en « Lumière »
     const webm = document.createElement('video').canPlayType('video/webm; codecs="vp9"');
     s.el = video(webm ? 'amaryllis.webm' : 'amaryllis-noir.mp4'); s.noir = !webm;
+  } else if (cle.startsWith('bib:')) {
+    // une œuvre de la bibliothèque, rejouée en direct dans sa page d'origine
+    s.kind = 'vivant';
+    const id = cle.slice(4), creer = o => { const f = document.createElement('iframe');
+      f.src = (o && o.type === 'forme' ? 'index.html' : 'matiere.html') + '#biblio:' + encodeURIComponent(id); $('sources-cachees').appendChild(f); s.el = f; };
+    if (biblio.has(id)) creer(biblio.get(id)); else majBiblio().then(() => creer(biblio.get(id)));
   } else if (cle.startsWith('imp:')) {
     const im = imports.get(cle.slice(4)); if (!im) return s;
     const url = URL.createObjectURL(im.blob);
@@ -404,14 +413,14 @@ function majSource(s, T) {
     }
   } else if (s.kind === 'vivant') {
     try {
-      const w = s.el.contentWindow, c = w.document.getElementById('gl');
+      if (!s.el) return;
+      const w = s.el.contentWindow, AV = w.atelierVivant;
       if (w.vivant) {
         const k = Math.max(0, ...st.surfaces.filter(x => x.src === s.cle).map(x => x.son));
         Object.assign(w.vivant, { b: son.b, m: son.m, a: son.a, k: k * 1.2, ondeT: st.ondeT || 0, force: st.ondeForce || 1 });
       }
-      if (!c || !w.eval('typeof etat !== "undefined" && etat.fond && etat.strates && etat.strates.length > 0')) return;
-      const D = w.eval('etat.duree');
-      w.eval('etat.pause = true; tPause = ' + ((T % D) / D).toFixed(6) + ';');
+      if (!AV || !AV.pret()) return;
+      AV.poser(T); const c = AV.canvas;
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); s.pret = true; s.w = c.width; s.h = c.height;
     } catch (e) { /* l'œuvre se prépare encore */ }
   }
@@ -774,8 +783,10 @@ function agir(a) {
 /* ------------------------------------------------- Surfaces */
 function quadPour(cle, cx = 0.5, cy = 0.5, haut = 0.6) {
   const src = reg.get(cle), A = aspectScene();
-  const ratio = src && src.pret && src.kind !== 'mire' ? src.w / src.h : (cle.startsWith('viv:soleil') || cle === 'vid:amaryllis' ? 0.66 : 1.3);
+  const ob = cle.startsWith('bib:') && biblio.get(cle.slice(4));
+  const ratio = src && src.pret && src.kind !== 'mire' ? src.w / src.h : ob && ob.ratio ? ob.ratio : (cle.startsWith('viv:soleil') || cle === 'vid:amaryllis' ? 0.66 : 1.3);
   const h = haut, w = Math.min(0.9, h * ratio / A);
+  cx = Math.min(1 - w / 2 - 0.01, Math.max(w / 2 + 0.01, cx)); cy = Math.min(1 - h / 2 - 0.01, Math.max(h / 2 + 0.01, cy));   // reste dans le cadre
   return [[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]];
 }
 function surfaceNeuve(cle, q) { return { id: uid(), src: cle, q, op: 1, mode: 'normal', son: 0.4, doux: 0.1, grille: grilleVide(2), masques: [] }; }
@@ -790,8 +801,15 @@ function nouvelleSurface(cle = 'mire') {
 function majSources() {
   const sel = $('source'); sel.innerHTML = '';
   for (const s of SOURCES) sel.add(new Option(s.nom, s.cle));
+  if (biblio.size) { const g = document.createElement('optgroup'); g.label = 'Mes œuvres (bibliothèque)';
+    for (const [id, o] of biblio) g.appendChild(new Option(o.nom + (o.type === 'forme' ? ' — forme' : ' — matière'), 'bib:' + id)); sel.appendChild(g); }
   for (const [id, im] of imports) sel.add(new Option('Import — ' + im.nom, 'imp:' + id));
 }
+async function majBiblio() {
+  try { const l = await Bibliotheque.lister(); biblio.clear(); for (const o of l) biblio.set(o.id, o); } catch (e) { return; }
+  if (!SORTIE) { const v = $('source').value; majSources(); if ([...$('source').options].some(o => o.value === v)) $('source').value = v; }
+}
+Bibliotheque.surChangement(majBiblio);
 function majInterface() {
   if (SORTIE) return;
   const box = $('surfaces'); box.innerHTML = '';
@@ -846,7 +864,11 @@ function sortirProjection() {
 
 if (!SORTIE) {
   $('b-ajouter').onclick = () => nouvelleSurface(st.surfaces.length ? 'viv:soleil-avenement' : 'mire');
-  $('source').onchange = () => { const s = surf(); if (!s) return; s.src = $('source').value; source(s.src); majInterface(); changer(); };
+  $('source').onchange = () => { const s = surf(); if (!s) return; const avant = s.src; s.src = $('source').value; source(s.src);
+    // une œuvre a ses proportions : on ajuste la surface tant qu'elle n'a pas été déformée
+    if (s.src.startsWith('bib:') && avant !== s.src && !s.grille.d.some(d => d[0] || d[1])) {
+      const c = s.q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]); s.q = quadPour(s.src, c[0], c[1], Math.min(0.9, Math.abs(s.q[3][1] - s.q[0][1]) || 0.6)); }
+    majInterface(); changer(); };
   $('mode').onchange = () => { surf().mode = $('mode').value; changer(); };
   $('opacite').oninput = () => { surf().op = $('opacite').value / 100; changer(); };
   $('doux').oninput = () => { surf().doux = $('doux').value / 100; changer(); };
@@ -978,7 +1000,7 @@ if (SORTIE) {
   if (canal) canal.postMessage({ type: 'demande' });
   else $('invite').textContent = 'Ce navigateur ne relie pas les fenêtres. Utilise « Projeter sur cet écran ».';
 } else {
-  majSources();
+  majSources(); majBiblio();
   try { const d = JSON.parse(localStorage.getItem('atelier-projection') || 'null');
     if (d && d.surfaces) { st = normaliser({ ...d, epoch: Date.now(), noir: false, mireGlobale: false, avant: null, sceneT0: Date.now() }); st.surfaces = st.surfaces.filter(s => !s.src.startsWith('imp:')); st.sel = Math.max(0, Math.min(st.sel, st.surfaces.length - 1)); }
   } catch (e) {}

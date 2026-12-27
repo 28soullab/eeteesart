@@ -120,6 +120,13 @@
     <input type="file" id="fichier-calque" accept="image/png,image/*">
     <button id="b-export" class="principal">Exporter la boucle</button>
   </div>
+  <div class="rang">
+    <span class="champ">Bibliothèque</span>
+    <input id="nom-oeuvre" type="text" maxlength="60" placeholder="nom de l'œuvre" style="width:12em;font:inherit;background:var(--fond);color:var(--texte);border:1px solid var(--ligne);border-radius:8px;padding:.4rem .5rem;-webkit-user-select:text;user-select:text">
+    <button id="b-garder" class="principal">Garder pour la projection</button>
+    <select id="biblio"><option value="">Reprendre une œuvre gardée…</option></select>
+    <button id="b-biblio-suppr" class="danger" style="display:none">Retirer de la bibliothèque</button>
+  </div>
   <div id="strates"></div>
   <div class="rang" id="reglages-strate">
     <span id="nom-strate"></span>
@@ -132,6 +139,7 @@
   </div>
 </footer>
 
+<script src="bibliotheque.js"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -800,6 +808,8 @@ $('b-lumiere').addEventListener('click', () => { etat.lumiere = !etat.lumiere; $
 async function exemple(nom) {
   etat.choisie = -1;
   choisirScenario('libre');
+  etat.idBiblio = null; $('b-biblio-suppr').style.display = 'none';
+  etat.nom = nom === 'soleil' ? 'Soleil sur gouttes' : 'Equus Igneus'; $('nom-oeuvre').value = etat.nom;
   if (nom === 'soleil') {
     $('duree').value = 14; etat.duree = 14;
     $('tourbillon').value = 38; $('eclat').value = 70; $('ampleur').value = 25; basculerApparition(true);
@@ -839,6 +849,8 @@ $('ex-soleil').addEventListener('click', () => exemple('soleil'));
 $('b-importer').addEventListener('click', () => $('fichier').click());
 $('fichier').addEventListener('change', async () => {
   const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
+  etat.idBiblio = null; $('b-biblio-suppr').style.display = 'none';
+  etat.nom = f.name.replace(/\.[^.]+$/, ''); $('nom-oeuvre').value = etat.nom;
   etat.choisie = -1; await definirPeinture(await chargerImg(URL.createObjectURL(f)), null);
 });
 $('b-calque').addEventListener('click', () => $('fichier-calque').click());
@@ -870,9 +882,79 @@ $('b-export').addEventListener('click', () => {
 });
 function finExport() { etat.export = false; surcoucheValide = false; if (enregistreur && enregistreur.state !== 'inactive') enregistreur.stop(); }
 
+/* ------------------------------------------------------------ Bibliothèque */
+// tout ce qui fait l'œuvre : la peinture, son calque et chaque réglage, strates comprises
+const REGLAGES = ['nb-strates', 'ampleur', 'tempo', 'couleur', 'irisation', 'duree', 'mouv-forme', 'vie-forme', 'tourbillon', 'eclat', 'errance', 'scenario'];
+function lireReglages() {
+  const r = {}; for (const id of REGLAGES) r[id] = $(id).value;
+  return Object.assign(r, { cheval: etat.cheval, lumiere: etat.lumiere, apparition: !!etat.apparition, scenarioActif: etat.scenario,
+    strates: (etat.strates || []).map(x => ({ vitesse: x.vitesse, couleurF: x.couleurF, irisation: x.irisation, inverse: !!x.inverse, fige: !!x.fige })) });
+}
+async function appliquerOeuvre(o) {
+  const img = await chargerImg(URL.createObjectURL(o.fond)), cal = o.calque ? await chargerImg(URL.createObjectURL(o.calque)) : null;
+  const r = o.reglages;
+  for (const id of REGLAGES) if (r[id] !== undefined && id !== 'scenario') $(id).value = r[id];
+  etat.duree = Math.min(30, Math.max(2, +r.duree || 8));
+  basculerApparition(!!r.apparition);
+  await definirPeinture(img, cal, { lumiere: r.lumiere, mouv: r['mouv-forme'] });
+  etat.cheval = r.cheval !== false; $('b-cheval').classList.toggle('on', etat.cheval);
+  (r.strates || []).forEach((x, i) => { if (etat.strates[i]) Object.assign(etat.strates[i], x); });
+  construireCartes(); afficherStrates();
+  if (r.scenarioActif && r.scenarioActif !== 'libre') { choisirScenario(r.scenarioActif); for (const id of ['tourbillon', 'eclat', 'ampleur']) if (r[id] !== undefined) $(id).value = r[id]; }
+  else { etat.scenario = 'libre'; $('scenario').value = 'libre'; }
+  etat.nom = o.nom; $('nom-oeuvre').value = o.nom; etat.idBiblio = o.id; $('b-biblio-suppr').style.display = '';
+  etat.t0 = performance.now(); tPause = 0;
+}
+async function majBiblio() {
+  const sel = $('biblio');
+  try {
+    const l = (await Bibliotheque.lister()).filter(o => o.type === 'matiere');
+    sel.innerHTML = '<option value="">' + (l.length ? 'Reprendre une œuvre gardée…' : 'Aucune œuvre gardée') + '</option>';
+    for (const o of l) sel.add(new Option(o.nom, o.id));
+  } catch (e) { sel.innerHTML = '<option value="">Bibliothèque indisponible ici</option>'; sel.disabled = true; $('b-garder').disabled = true; }
+}
+$('b-garder').addEventListener('click', async () => {
+  if (!etat.image || !etat.strates) return;
+  const nom = ($('nom-oeuvre').value || etat.nom || 'Sans titre').trim();
+  try {
+    const memeNom = etat.idBiblio && etat.nom === nom;   // même nom : on met à jour ; nom changé : nouvelle œuvre
+    const id = await Bibliotheque.garder({ id: memeNom ? etat.idBiblio : undefined, nom, type: 'matiere', ratio: etat.W / etat.H,
+      vignette: Bibliotheque.vignette(glCanvas), fond: await Bibliotheque.versBlob(etat.image, 'image/jpeg', 0.93),
+      calque: etat.calque ? await Bibliotheque.versBlob(etat.calque, 'image/png') : null, reglages: lireReglages() });
+    etat.idBiblio = id; etat.nom = nom; $('b-biblio-suppr').style.display = '';
+    await majBiblio(); $('biblio').value = '';
+    message('« ' + nom + ' » est dans la bibliothèque : elle apparaît dans Projection, vivante.');
+  } catch (e) { console.warn(e); message('Impossible de garder l\'œuvre ici (' + (e && e.message || e) + ').'); }
+});
+$('biblio').addEventListener('change', async () => {
+  const id = $('biblio').value; $('biblio').value = ''; if (!id) return;
+  try { etat.choisie = -1; await appliquerOeuvre(await Bibliotheque.lire(id)); message('Œuvre reprise : tu peux la modifier puis la garder à nouveau.'); }
+  catch (e) { console.warn(e); message('Cette œuvre n\'a pas pu être relue.'); }
+});
+$('b-biblio-suppr').addEventListener('click', async () => {
+  if (!etat.idBiblio) return;
+  if (Date.now() - (etat.supprT || 0) > 3000) { etat.supprT = Date.now(); message('Touche encore pour retirer « ' + etat.nom + ' » de la bibliothèque.'); return; }
+  await Bibliotheque.retirer(etat.idBiblio); etat.idBiblio = null; $('b-biblio-suppr').style.display = 'none'; majBiblio(); message('Retirée de la bibliothèque.');
+});
+Bibliotheque.surChangement(majBiblio);
+// pour le mode Projection : l'œuvre se laisse piloter de l'extérieur
+window.atelierVivant = {
+  pret: () => !!(etat.fond && etat.strates && etat.strates.length),
+  duree: () => etat.duree,
+  poser(T) { etat.pause = true; tPause = (T % etat.duree) / etat.duree; },
+  canvas: glCanvas,
+};
+
 /* --------------------------------------------------------------- Démarrage */
 (async () => {
-  const [oeuvre, scen] = location.hash.slice(1).split('-');
+  const h = decodeURIComponent(location.hash.slice(1));
+  majBiblio();
+  if (h.startsWith('biblio:')) {
+    try { await appliquerOeuvre(await Bibliotheque.lire(h.slice(7))); }
+    catch (e) { console.warn(e); $('attente').textContent = 'Cette œuvre n\'est plus dans la bibliothèque.'; }
+    requestAnimationFrame(dessiner); return;
+  }
+  const [oeuvre, scen] = h.split('-');
   try { await exemple(oeuvre === 'soleil' ? 'soleil' : 'equus'); if (scen) choisirScenario(scen); }
   catch (e) { console.warn(e); $('attente').textContent = 'Importe une peinture pour commencer.'; }
   etat.t0 = performance.now();
