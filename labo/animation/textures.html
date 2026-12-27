@@ -62,6 +62,8 @@
   body:not(.pinceau) .pinceau-seul { display: none !important; }
   body:not(.zone-couleur) .couleur-seul { display: none !important; }
   body:not(.zone-forme) .forme-seul { display: none !important; }
+  body:not(.photo) .photo-seul { display: none !important; }
+  .reflets { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--doux, #aaa); }
   #pastille { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); display: inline-block; }
   body.vivant header, body.vivant footer { display: none; }
 </style>
@@ -116,6 +118,11 @@
     <label class="champ">Relief <input type="range" id="relief" min="0" max="100" value="55"></label>
     <label class="champ">Brillance <input type="range" id="brillance" min="0" max="100" value="60"></label>
     <label class="champ">Irisation <input type="range" id="irisation" min="0" max="100" value="40"></label>
+    <span class="photo-seul reflets">Reflets :
+    <label class="champ" title="Une couche lisse et brillante par-dessus : vernis, émail, poli de la pierre">Vernis <input type="range" id="vernis" min="0" max="100" value="0"></label>
+    <label class="champ" title="Sombre de face, lumineux en rasant : velours, suédine, peau de pêche">Velouté <input type="range" id="veloute" min="0" max="100" value="0"></label>
+    <label class="champ" title="Le reflet s'étire le long du fil : bois, satin, métal brossé">Fil <input type="range" id="fil" min="0" max="100" value="0"></label>
+    <label class="champ" title="La lumière entre et ressort teintée : onyx, jade, ambre, céladon">Translucide <input type="range" id="transl" min="0" max="100" value="0"></label></span>
     <label class="champ" id="ch-usure"><span id="nom-usure">Craquelure</span> <input type="range" id="usure" min="0" max="100" value="40"></label>
     <button id="b-graine" title="Une autre variation de la même matière">↻ Autre tirage</button>
   </div>
@@ -201,6 +208,7 @@ uniform float uMode, uTeinte, uReliefO, uForce;
 uniform float uZone, uTol, uInv;
 uniform vec3 uZoneCol;
 uniform vec3 uL; uniform float uInt, uAz, uMelange;
+uniform float uCoat, uSheen, uAniso, uTransl;   // reflets propres à chaque matière réelle
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 17.1)); }
@@ -229,9 +237,9 @@ float gouttes(vec2 p, float presence) {
   return h;
 }
 float lum(vec3 c);
-struct M { float h; vec3 a; float metal; float rough; float irid; float film; float extra; };
+struct M { float h; vec3 a; float metal; float rough; float irid; float film; float extra; vec3 fond; };
 M matiere(vec2 p) {
-  M m; m.metal = 0.0; m.irid = 0.0; m.film = 0.0; m.extra = 0.0;
+  M m; m.metal = 0.0; m.irid = 0.0; m.film = 0.0; m.extra = 0.0; m.fond = vec3(0.5);
   p += uGraine * vec2(37.1, 19.7);
   if (uMat == 0) {            // céramique émaillée : l'émail s'épaissit et fonce dans les creux, coule, se craquelle finement
     float t = fbm(p * 1.2 + vec2(0.0, fbm(p * 0.7) * 1.5));
@@ -323,7 +331,9 @@ M matiere(vec2 p) {
     vec4 c = mix(texture2D(uPC, q), texture2D(uPC, q2), w);
     m.a = mix(a, lum(a) * uCol / max(0.2, lum(uCol)), uUsure);
     m.h = c.r; m.rough = c.g; m.metal = c.b;
-    m.a = mix(m.a, pow(m.a, vec3(2.0)) * 1.1, m.metal);   // un métal reflète sa couleur saturée : la photo (sRGB) se délave sinon
+    m.a = mix(m.a, pow(m.a, vec3(2.0)) * 1.1, m.metal);
+    m.irid = 1.0; m.film = c.r * 1.6 + fbm(q * 3.0) * 0.9;   // pellicule (lustre, labradorite, opale) si Irisation > 0
+    m.fond = mix(texture2D(uPA, q, 4.0).rgb, texture2D(uPA, q2, 4.0).rgb, w);   // la couleur diffusée en profondeur   // un métal reflète sa couleur saturée : la photo (sRGB) se délave sinon
   } else {                    // nacre : strates ondulées, interférences colorées
     float w = fbm(p * 0.8);
     float bande = sin(6.2831 * (w * (5.0 + 6.0 * uUsure) + fbm(p * 3.0) * 0.35));
@@ -368,7 +378,8 @@ void main() {
   #define LU(o) lum(texture2D(uArt, vUV + (o) * px).rgb)
   vec2 go = vec2(LU(vec2(2.0, 0.0)) - LU(vec2(-2.0, 0.0)), LU(vec2(0.0, 2.0)) - LU(vec2(0.0, -2.0))) * 4.0
           + vec2(LU(vec2(6.0, 0.0)) - LU(vec2(-6.0, 0.0)), LU(vec2(0.0, 6.0)) - LU(vec2(0.0, -6.0))) * 3.0;
-  vec2 g = gm * uRelief * 0.1 + go * uReliefO * 0.3 + gs;
+  float lisse = uMat == 9 ? 1.0 - 0.8 * uCoat : 1.0;   // le vernis comble les creux de la matière
+  vec2 g = (gm * uRelief * 0.1 + go * uReliefO * 0.3) * lisse + gs;
   g.y = -g.y;   // l'image va vers le bas, la lumière se pense vers le haut
   vec3 N = normalize(vec3(-g, 1.0)), V = vec3(0.0, 0.0, 1.0), L = normalize(uL), H = normalize(L + V);
   float NdL = max(dot(N, L), 0.0), NdH = max(dot(N, H), 0.0), NdV = max(dot(N, V), 0.0);
@@ -383,6 +394,13 @@ void main() {
   }
   float r = clamp(m.rough * (1.9 - 1.7 * uBrill), 0.02, 1.0), a2 = r * r * r * r;
   float D = a2 / (3.14159 * pow(NdH * NdH * (a2 - 1.0) + 1.0, 2.0));
+  if (uMat == 9 && uAniso > 0.0) {   // reflet étiré le long du fil (les lignes du relief)
+    vec2 fil = length(gm) > 1e-3 ? normalize(vec2(-gm.y, gm.x)) : vec2(1.0, 0.0);
+    vec3 T = normalize(vec3(fil, 0.0) - N * dot(N, vec3(fil, 0.0))), B = cross(N, T);
+    float ax = max(0.03, mix(r, 0.7, uAniso)), ay = max(0.02, r * mix(1.0, 0.18, uAniso));
+    float hx = dot(H, T) / ax, hy = dot(H, B) / ay, dd = hx * hx + hy * hy + NdH * NdH;
+    D = mix(D, 1.0 / (3.14159 * ax * ay * dd * dd), uAniso);
+  }
   vec3 F0 = mix(vec3(0.04), albedo, metal);
   float iri = m.irid * uIrid;
   F0 = mix(F0, pellicule(NdV, m.film) * mix(0.5, 1.0, metal), iri * 0.85);
@@ -396,12 +414,35 @@ void main() {
     c += vec3(0.05) * D * NdL * lampe;
   } else {
     vec3 diffus = albedo * (1.0 - metal) * (NdL * 0.75 + 0.35) * lampe;
-    vec3 spec = D * F * NdL * 0.25 * lampe;
+    vec3 spec = D * F * NdL * 0.25 * lampe * (uMat == 9 ? 1.0 + 4.0 * uAniso : 1.0);   // les fibres de soie renvoient beaucoup
     vec3 env = studio(reflect(-V, N));
     env = mix(env, vec3(0.35), r * 0.85);
     vec3 reflet = Fe * env * (1.0 - r * 0.7) * (0.6 + 0.4 * uInt);
     c = diffus + spec + reflet + albedo * (1.0 - metal) * 0.12;
     if (uMat == 5) c = mix(art * (NdL * 0.25 + 0.85) * mix(1.0, uInt, 0.3), c, m.extra);   // entre les gouttes, l'œuvre seule
+  }
+  if (uMat == 9) {
+    if (uTransl > 0.0) {   // translucide : la lumière entre, se diffuse, ressort teintée et adoucie
+      vec3 fondA = uMode < 0.5 ? mix(m.fond, art, uTeinte) : art * mix(vec3(1.0), m.fond / max(0.08, lum(m.fond)), (1.0 - uTeinte) * 0.65);
+      float enrob = max((dot(N, L) + 0.7) / 1.7, 0.0);
+      vec3 sat = fondA * mix(vec3(1.0), fondA / max(0.1, lum(fondA)), 0.4);
+      c = mix(c, c * 0.55 + sat * lampe * (0.45 + 0.4 * enrob), uTransl * 0.75);
+    }
+    if (uSheen > 0.0) {   // velouté : les fibres dressées, sombres de face, lumineuses en rasant
+      float ras = smoothstep(0.0, 0.32, 1.0 - NdV), contre = pow(max(0.0, 1.0 - NdL), 2.0);
+      vec3 vel = albedo * (0.16 + 0.48 * NdL) * lampe + albedo * (1.5 * ras + 0.5 * contre) * (0.5 + 0.5 * NdL) * lampe + albedo * 0.06;
+      vel *= 0.78 + 0.44 * m.h;   // le poil couché ou dressé
+      c = mix(c, vel, uSheen);
+    }
+    if (uCoat > 0.0) {   // vernis, émail, poli : une couche lisse par-dessus, qui adoucit le relief et reflète l'atelier
+      float rc = mix(0.42, 0.14, uBrill), a2c = rc * rc * rc * rc;   // la lampe est une boîte à lumière : son reflet a une taille
+      vec3 Nc = normalize(vec3(-(gs + (g - gs) * 0.25), 1.0));   // la surface du vernis : le volume, à peine la matière dessous
+      float NdHc = max(dot(Nc, H), 0.0), NdVc = max(Nc.z, 0.0), NdLc = max(dot(Nc, L), 0.0);
+      float Dc = a2c / (3.14159 * pow(NdHc * NdHc * (a2c - 1.0) + 1.0, 2.0));
+      float Fc = 0.08 + 0.92 * pow(1.0 - NdVc, 4.0);
+      vec3 envc = studio(reflect(-V, Nc));
+      c = c * (1.0 - Fc * uCoat * 0.7) + uCoat * (Fc * envc * 2.0 + Dc * NdLc * 0.1 * lampe);
+    }
   }
   if (uZone > 4.5) { float bosse = texture2D(uForme, vUV).g; c *= mix(1.0, 0.55 + 0.45 * smoothstep(0.0, 0.5, bosse), clamp(uVolume, 0.0, 1.0)); }
   if (uMat == 10) {   // verre : on voit au travers, déformé ; les couleurs se séparent un peu ; reflets de l'atelier
@@ -417,7 +458,8 @@ void main() {
     vec3 env = mix(studio(reflect(-V, N)), vec3(0.4), r * 0.8);
     c = t * teinte * (1.0 - Fv) * mix(1.0, 1.1, uInt - 1.0) + Fv * env * 1.6 + D * NdL * 0.3 * lampe * (1.0 - r);
   }
-  c *= 1.15; c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);   // tonalité douce
+  if (uMat == 9) { float pic = max(c.r, max(c.g, c.b)); c = c * 1.12 / (1.0 + 0.12 * pic); }   // matière photographiée : la couleur de la photo reste juste, seuls les reflets s'adoucissent
+  else { c *= 1.15; c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14); }   // tonalité douce
   // où : zones de l'œuvre, couleur touchée, pinceau
   float z = 1.0;
   if (uZone > 0.5 && uZone < 1.5) z = smoothstep(0.42, 0.68, l0);
@@ -434,7 +476,7 @@ const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, 
 if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
 gl.useProgram(prog);
 const U = {}; ['uArt', 'uMasque', 'uRes', 'uAsp', 'uGraine', 'uNu', 'uMat', 'uCol', 'uEch', 'uRelief', 'uBrill', 'uIrid', 'uUsure', 'uMode', 'uTeinte', 'uReliefO', 'uForce',
-  'uZone', 'uTol', 'uInv', 'uZoneCol', 'uL', 'uInt', 'uAz', 'uPA', 'uPC', 'uMelange', 'uForme', 'uVolume', 'uEpouse'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  'uZone', 'uTol', 'uInv', 'uZoneCol', 'uL', 'uInt', 'uAz', 'uPA', 'uPC', 'uMelange', 'uForme', 'uVolume', 'uEpouse', 'uCoat', 'uSheen', 'uAniso', 'uTransl'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const aPos = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 gl.uniform1i(U.uArt, 0); gl.uniform1i(U.uMasque, 1); gl.uniform1i(U.uPA, 2); gl.uniform1i(U.uPC, 3); gl.uniform1i(U.uForme, 4);
@@ -534,6 +576,7 @@ function dessiner(ts) {
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texPC);
     if (etat.formeSale && etat.formeImg) majForme();
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, texForme);
+    gl.uniform1f(U.uCoat, val('vernis') / 100); gl.uniform1f(U.uSheen, val('veloute') / 100); gl.uniform1f(U.uAniso, val('fil') / 100); gl.uniform1f(U.uTransl, val('transl') / 100);
     gl.uniform1f(U.uVolume, val('volume') / 100 * 2); gl.uniform1f(U.uEpouse, val('epouse') / 100 * 2);
     gl.uniform2f(U.uRes, etat.W, etat.H); gl.uniform1f(U.uAsp, etat.W / etat.H);
     gl.uniform1f(U.uGraine, etat.graine); gl.uniform1f(U.uNu, etat.nu ? 1 : 0);
@@ -689,6 +732,34 @@ function majPhotos() {
   if (!catalogue.length && !persos.length) { const s = document.createElement('span'); s.className = 'champ'; s.textContent = 'Aucune pour l\'instant : importe une photo de matière.'; box.appendChild(s); }
   $('b-photo-suppr').style.display = etat.photo && etat.photo.startsWith('perso:') ? '' : 'none';
 }
+/* Reflets propres à chaque matière : ce qui fait qu'un onyx n'est pas un marbre, ni un velours un lin */
+const REFLETS = {   // vernis, velouté, fil, translucide, irisation (0–100)
+  'bois': [55, 0, 40, 0, 0], 'ecorce': [0, 0, 0, 0, 0],
+  'marbre': [75, 0, 0, 35, 0], 'onyx': [80, 0, 0, 65, 0], 'travertin': [35, 0, 0, 15, 0], 'granit': [70, 0, 0, 0, 0], 'roche': [0, 0, 0, 0, 0],
+  'métal': [0, 0, 0, 0, 0], 'argent': [0, 0, 15, 0, 0],
+  'velours': [0, 90, 0, 0, 0], 'suede': [0, 60, 0, 0, 0], 'satin': [0, 15, 80, 0, 0], 'lin': [0, 20, 10, 0, 0], 'jacquard': [0, 30, 30, 0, 0],
+  'cuir': [25, 10, 0, 0, 0], 'cuir-rouge': [80, 0, 0, 0, 0], 'crocodile': [45, 0, 0, 0, 0],
+  'céramique': [90, 0, 0, 0, 0], 'raku': [55, 0, 0, 0, 12], 'lustre': [55, 0, 0, 0, 75], 'celadon': [90, 0, 0, 45, 0], 'jun': [90, 0, 0, 35, 0],
+  'jian': [90, 0, 0, 0, 10], 'tenmoku': [90, 0, 0, 0, 8], 'bizen': [10, 0, 0, 0, 0], 'laque': [100, 0, 0, 0, 0], 'laque-rouge': [70, 0, 0, 0, 0],
+  'nacre': [50, 0, 0, 30, 90], 'cloisonne': [90, 0, 0, 0, 0],
+  'minéral': [80, 0, 0, 0, 0], 'jade': [85, 0, 0, 70, 0], 'ambre': [90, 0, 0, 85, 0], 'opale': [85, 0, 0, 40, 80], 'labradorite': [85, 0, 0, 0, 85],
+  'agate': [85, 0, 0, 50, 0], 'quartz-rose': [80, 0, 0, 60, 0], 'amethyste': [70, 0, 0, 50, 0], 'fluorite': [80, 0, 0, 60, 0], 'quartz': [80, 0, 0, 55, 0],
+  'faïence': [85, 0, 0, 0, 0], 'émail': [90, 0, 0, 0, 0], 'papier': [0, 10, 0, 0, 0], 'verre': [100, 0, 0, 50, 0],
+  'tenmoku': [90, 0, 0, 0, 8], 'flambe': [95, 0, 0, 15, 0], 'sang': [95, 0, 0, 15, 0], 'oil': [90, 0, 0, 0, 12], 'shino': [55, 0, 0, 10, 0],
+  'serpentine': [80, 0, 0, 25, 0], 'albatre': [65, 0, 0, 60, 0], 'ecaille': [90, 0, 0, 40, 0], 'porphyre': [85, 0, 0, 0, 0], 'lapis': [80, 0, 0, 0, 0],
+  'verre-irise': [70, 0, 0, 30, 85], 'millefiori': [100, 0, 0, 35, 0], 'verre-cotele': [100, 0, 0, 55, 0],
+  'bismuth': [0, 0, 0, 0, 100], 'pyrite': [0, 0, 0, 0, 0], 'obsidienne': [100, 0, 0, 0, 0], 'oeil-de-tigre': [80, 0, 60, 0, 0], 'pietersite': [80, 0, 50, 0, 0],
+};
+function refletPar(m) {
+  if (m.reflet) return m.reflet;
+  const c = m.cle || '';
+  if (c.startsWith('ecorce')) return REFLETS.ecorce;
+  for (const k of [c, c.split('-')[0]]) if (REFLETS[k]) return REFLETS[k];
+  if (/^(pierre-|roche-|basalte)/.test(c)) return REFLETS.roche;
+  return REFLETS[m.famille] || [0, 0, 0, 0, 0];
+}
+function poserReflets(r) { ['vernis', 'veloute', 'fil', 'transl', 'irisation'].forEach((id, i) => $(id).value = r[i]); }
+
 async function choisirPhoto(cle, garderReglages = false) {
   let albedo, carte, reg = {};
   if (cle.startsWith('cat:')) {
@@ -703,6 +774,9 @@ async function choisirPhoto(cle, garderReglages = false) {
   if (!garderReglages) {
     $('couleur').value = '#ffffff'; $('usure').value = 0; $('irisation').value = 0;
     $('echelle').value = reg.ech || 35; $('brillance').value = reg.brill !== undefined ? reg.brill : 45; $('relief').value = reg.relief || 45;
+    poserReflets(cle.startsWith('cat:') ? refletPar(reg) : (reg.reflet || [0, 0, 0, 0, 0]));
+    // sous un vernis, le relief se comble : on part d'une surface presque lisse (on peut le remonter)
+    const vern = +$('vernis').value; if (vern >= 50) { $('relief').value = Math.round(val('relief') * (1 - vern / 125)); $('relief-oeuvre').value = 0; }
   }
   $('nom-usure').textContent = 'Teinte'; majMatieres(); majPhotos();
 }
@@ -729,6 +803,7 @@ $('b-photo-suppr').onclick = async () => {
 
 /* ------------------------------------------------------------ Interface */
 function majMatieres() {
+  document.body.classList.toggle('photo', !!etat.photo);
   const box = $('matieres'); box.innerHTML = '';
   MATIERES.forEach((m, i) => {
     if (m.cache && i !== etat.mat) return;   // remplacées par des scans réels, gardées pour les œuvres anciennes
@@ -760,9 +835,9 @@ function majForme() {
   for (let y = h - 1; y >= 0; y--) for (let xx = w - 1; xx >= 0; xx--) { const i = y * w + xx; if (!D[i]) continue;
     let v = D[i]; if (xx < w - 1) v = Math.min(v, D[i + 1] + 3); if (y < h - 1) { v = Math.min(v, D[i + w] + 3); if (xx < w - 1) v = Math.min(v, D[i + w + 1] + 4); if (xx > 0) v = Math.min(v, D[i + w - 1] + 4); } D[i] = v; }
   let max = 1; for (let i = 0; i < n; i++) if (D[i] < 1e6) max = Math.max(max, D[i]);
-  const R0 = max * 0.75, H = new Float32Array(n);
+  const R0 = max * 1.05, H = new Float32Array(n);   // profil arrondi jusqu'au cœur : pas de plateau, le reflet glisse sur le volume
   for (let i = 0; i < n; i++) { const t = Math.min(1, D[i] / R0); H[i] = Math.sqrt(t * (2 - t)); }
-  flouBoite(H, w, h, 2);
+  flouBoite(H, w, h, 3);
   const o = x.createImageData(w, h);
   for (let i = 0; i < n; i++) { o.data[i * 4] = A[i] * 255; o.data[i * 4 + 1] = H[i] * 255; o.data[i * 4 + 3] = 255; }
   x.putImageData(o, 0, 0);
@@ -841,7 +916,7 @@ $('fichier').onchange = async () => {
 };
 
 /* ------------------------------------------------------------ Sorties */
-const REGLAGES = ['volume', 'epouse', 'couleur', 'echelle', 'relief', 'brillance', 'irisation', 'usure', 'mode', 'teinte', 'relief-oeuvre', 'force', 'zone', 'tolerance', 'mouvement', 'angle', 'hauteur', 'intensite', 'duree'];
+const REGLAGES = ['vernis', 'veloute', 'fil', 'transl', 'volume', 'epouse', 'couleur', 'echelle', 'relief', 'brillance', 'irisation', 'usure', 'mode', 'teinte', 'relief-oeuvre', 'force', 'zone', 'tolerance', 'mouvement', 'angle', 'hauteur', 'intensite', 'duree'];
 function lireReglages() { const r = { mat: etat.mat, photo: etat.photo || null, graine: etat.graine, inv: etat.inv, zoneCol: etat.zoneCol }; for (const id of REGLAGES) r[id] = $(id).value; return r; }
 function appliquerReglages(r) {
   choisirMatiere(r.mat, true); for (const id of REGLAGES) if (r[id] !== undefined) $(id).value = r[id];
