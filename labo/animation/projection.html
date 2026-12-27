@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
 <title>Atelier mouvement — projection</title>
-<meta name="claude:search" content="Mode projection d'un atelier d'animation pour peintures : les œuvres vivantes (peintures animées en direct) et les vidéos se posent sur des surfaces calées par leurs quatre coins pour le mapping vidéo, avec une fenêtre de sortie pour le projecteur, une mire de calage et une réaction au son du micro.">
+<meta name="claude:search" content="Mode projection d'un atelier d'animation pour peintures : les œuvres vivantes (peintures animées en direct) et les vidéos se posent sur des surfaces déformables (coins, grille de points, masques) pour le mapping vidéo, sur un ou plusieurs projecteurs fondus, avec mire de calage, réaction à la musique et fenêtres de sortie synchronisées.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -24,7 +24,7 @@
   button, select { font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau);
     border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; cursor: pointer; min-height: 40px; }
   select { border-radius: 8px; padding: .45rem .6rem; }
-  button:disabled { opacity: .4; cursor: default; }
+  button:disabled, select:disabled { opacity: .4; cursor: default; }
   button.on { background: var(--accent); color: #1a1408; border-color: var(--accent); }
   button.principal { border-color: var(--accent); color: var(--accent); }
   button.danger { border-color: var(--danger); color: var(--danger); }
@@ -35,20 +35,24 @@
   #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #2a332f; color: var(--texte);
     border: 1px solid var(--accent); border-radius: 12px; padding: .7rem 1.1rem; display: none; z-index: 10; max-width: 90vw; }
   #toast.visible { display: block; }
-  footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); display: grid; gap: .55rem; }
+  footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); display: grid; gap: .5rem; max-height: 46vh; overflow-y: auto; }
   .rang { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .titre-rang { font-family: 'Cormorant Garamond', serif; font-style: italic; color: var(--accent); font-size: 1.05rem; min-width: 5.5rem; }
   .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .2rem; }
   .aide { color: var(--doux); font-size: .88rem; margin: 0; line-height: 1.4; }
   label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
-  input[type=range] { accent-color: var(--accent); width: 110px; }
+  input[type=range] { accent-color: var(--accent); width: 100px; }
   input[type=file] { display: none; }
   #surfaces { display: flex; flex-wrap: wrap; gap: .4rem; }
-  #surfaces button.on { background: #2a2616; color: var(--accent); }
-  #niveau { width: 70px; height: 8px; border-radius: 4px; background: var(--ligne); overflow: hidden; display: inline-block; }
-  #niveau i { display: block; height: 100%; width: 0; background: var(--accent2); }
+  #surfaces button.on { background: #2a2616; color: var(--accent); border-color: var(--accent); }
+  .groupe { display: inline-flex; border: 1px solid var(--ligne); border-radius: 999px; overflow: hidden; }
+  .groupe button { border: 0; border-radius: 0; }
+  .groupe button + button { border-left: 1px solid var(--ligne); }
+  #niveau { width: 70px; height: 8px; border-radius: 4px; background: var(--ligne); overflow: hidden; display: inline-flex; }
+  #niveau i { display: block; height: 100%; width: 0; }
+  #niveau i.b { background: #c9733a; } #niveau i.m { background: var(--accent); } #niveau i.a { background: var(--accent2); }
   #sources-cachees { position: fixed; left: -4000px; top: 0; width: 240px; height: 400px; opacity: 0; pointer-events: none; }
   #sources-cachees iframe { width: 240px; height: 400px; border: 0; }
-  /* projection : seule l'image reste, plein cadre */
   body.projection header, body.projection footer { display: none; }
   body.projection #scene { padding: 0; }
   body.projection #cadre { box-shadow: none; }
@@ -57,6 +61,8 @@
   #invite { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 2rem;
     font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-style: italic; color: var(--doux); background: #000; z-index: 5; }
   #invite.visible { display: flex; }
+  .masque-seul { display: none; } body.edit-masque .masque-seul { display: inline-flex; }
+  .grille-seul { display: none; } body.edit-grille .grille-seul { display: inline-flex; }
 </style>
 </head>
 <body>
@@ -76,8 +82,9 @@
 <div id="sources-cachees"></div>
 
 <footer>
-  <p class="aide">Le cadre noir, c'est l'image du projecteur. Ajoute une <b>surface</b>, choisis ce qu'elle montre, puis tire ses <b>quatre coins</b> pour l'ajuster au mur, au rideau ou à l'objet. Tire l'intérieur pour la déplacer. Mets la <b>mire</b> pour caler, puis ton œuvre. <b>Ouvrir la sortie</b> crée une fenêtre à glisser sur le projecteur ; sur iPad, branche le projecteur et utilise <b>Projeter sur cet écran</b>.</p>
+  <p class="aide">Le cadre noir, c'est l'image projetée. Ajoute une <b>surface</b> et choisis ce qu'elle montre. En mode <b>Coins</b>, tire les quatre coins pour la caler en perspective et l'intérieur pour la déplacer. En mode <b>Grille</b>, tire les points pour épouser un rideau ou un volume. En mode <b>Masque</b>, touche pour poser les points d'une forme à cacher (ou à garder), puis ferme-la. La <b>mire</b> aide à caler.</p>
   <div class="rang">
+    <span class="titre-rang">Surfaces</span>
     <button id="b-ajouter" class="principal">+ Surface</button>
     <div id="surfaces"></div>
     <div class="sep"></div>
@@ -86,20 +93,41 @@
     <input type="file" id="fichier" accept="image/*,video/*">
   </div>
   <div class="rang">
+    <span class="titre-rang">Réglages</span>
     <label class="champ">Fusion <select id="mode"><option value="normal">Couvre</option><option value="ecran">Lumière (le noir disparaît)</option></select></label>
     <label class="champ">Opacité <input type="range" id="opacite" min="0" max="100" value="100"></label>
     <label class="champ">Bords doux <input type="range" id="doux" min="0" max="100" value="10"></label>
     <label class="champ">Réaction au son <input type="range" id="son" min="0" max="100" value="40"></label>
-    <button id="b-rect">Remettre droite</button>
     <button id="b-dupliquer">Dupliquer</button>
     <button id="b-supprimer" class="danger">Supprimer</button>
   </div>
   <div class="rang">
-    <label class="champ">Format du projecteur <select id="format"><option>16:9</option><option>16:10</option><option>4:3</option><option>9:16</option></select></label>
-    <button id="b-micro">🎤 Micro</button><span id="niveau"><i></i></span>
+    <span class="titre-rang">Calage</span>
+    <div class="groupe" id="modes-edition">
+      <button data-ed="coins" class="on">Coins</button><button data-ed="grille">Grille</button><button data-ed="masque">Masque</button>
+    </div>
+    <button id="b-rect">Remettre droite</button>
+    <label class="champ grille-seul">Points <select id="grille-n"><option value="2">aucun</option><option value="3">3 × 3</option><option value="4">4 × 4</option><option value="5">5 × 5</option><option value="6">6 × 6</option></select></label>
+    <button id="b-grille-zero" class="grille-seul">Aplanir la grille</button>
+    <label class="champ masque-seul">La forme <select id="masque-garde"><option value="0">cache</option><option value="1">garde seulement</option></select></label>
+    <label class="champ masque-seul">Bord <input type="range" id="masque-doux" min="0" max="100" value="15"></label>
+    <button id="b-masque-fermer" class="masque-seul principal">Fermer la forme</button>
+    <button id="b-masque-annuler" class="masque-seul">Annuler le point</button>
+    <button id="b-masque-suppr" class="masque-seul danger">Retirer le dernier masque</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Projecteurs</span>
+    <label class="champ">Format <select id="format"><option>16:9</option><option>16:10</option><option>4:3</option><option>9:16</option></select></label>
+    <label class="champ">Nombre <select id="nb-projo"><option>1</option><option>2</option><option>3</option></select></label>
+    <label class="champ" id="ch-rec">Recouvrement <input type="range" id="recouvrement" min="5" max="40" value="15"></label>
+    <label class="champ" id="ch-gamma">Gamma <input type="range" id="gamma" min="10" max="30" value="22"></label>
+    <button id="b-mire-partout">Mire partout</button>
     <button id="b-noir">Noir</button>
-    <div class="sep"></div>
-    <button id="b-sortie" class="principal">↗ Ouvrir la sortie</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Diffusion</span>
+    <button id="b-micro">🎤 Micro</button><span id="niveau"><i class="b"></i><i class="m"></i><i class="a"></i></span>
+    <button id="b-sortie" class="principal">↗ Ouvrir les sorties</button>
     <button id="b-plein">Projeter sur cet écran</button>
     <div class="sep"></div>
     <button id="b-enregistrer">Enregistrer le spectacle</button>
@@ -111,12 +139,14 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const SORTIE = location.hash === '#sortie';
+const HASH = location.hash.slice(1);
+const SORTIE = HASH.startsWith('sortie');
+const NUM_SORTIE = SORTIE ? Math.max(1, parseInt(HASH.split('-')[1] || '1', 10)) : 0;   // 1, 2, 3…
 const canal = 'BroadcastChannel' in window ? new BroadcastChannel('atelier-projection') : null;
 function message(txt, ms = 3200) { const t = $('toast'); t.textContent = txt; t.classList.add('visible'); clearTimeout(message.h); message.h = setTimeout(() => t.classList.remove('visible'), ms); }
+const uid = () => Math.random().toString(36).slice(2, 8);
 
 /* ------------------------------------------------------------ Sources */
-// œuvres vivantes : le moteur matière tourne en direct, caché, et sert de texture
 const SOURCES = [
   { cle: 'mire', nom: 'Mire de calage' },
   { cle: 'viv:soleil-avenement', nom: 'Soleil — Avènement (vivant, 28 s)' },
@@ -129,36 +159,48 @@ const imports = new Map();     // id → { nom, type, blob }
 const FORMATS = { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3, '9:16': 9 / 16 };
 
 let st = {
-  format: '16:9', noir: false, epoch: Date.now(), sel: 0,
+  format: '16:9', noir: false, epoch: Date.now(), sel: 0, mireGlobale: false,
+  sorties: { n: 1, rec: 0.15, gamma: 2.2 },
   surfaces: [],
 };
+let edition = 'coins';           // coins | grille | masque (propre à cette fenêtre)
+let masqueEnCours = [];          // points de la forme en train d'être posée
+
+/* ------------------------------------------------------------ Géométrie de la scène */
+// la scène est l'image totale (un ou plusieurs projecteurs côte à côte, qui se recouvrent) ; coordonnées 0..1
+function aspectProjo() { return FORMATS[st.format] || 16 / 9; }
+function aspectScene() { const n = st.sorties.n, r = n > 1 ? st.sorties.rec : 0; return aspectProjo() * (n - (n - 1) * r); }
+function regionSortie(k) {   // part de la scène (en x) montrée par le projecteur k (1..n) ; k = 0 : toute la scène
+  const n = st.sorties.n; if (!k || n === 1) return { x0: 0, w: 1 };
+  const r = st.sorties.rec, w = 1 / (n - (n - 1) * r);
+  return { x0: (k - 1) * (1 - r) * w, w };
+}
 
 /* ------------------------------------------------------------ WebGL */
 const glc = $('gl'), ov = $('ov'), octx = ov.getContext('2d');
-const gl = glc.getContext('webgl', { premultipliedAlpha: true, alpha: false, antialias: false });
-const VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
+const gl = glc.getContext('webgl', { premultipliedAlpha: true, alpha: false, antialias: true });
+const VS = `attribute vec2 aPos; attribute vec2 aUv; varying vec2 vUv; varying vec2 vG;
+uniform float uX0, uW;
+void main(){ vUv = aUv; vG = aPos; float x = (aPos.x - uX0) / uW; gl_Position = vec4(x * 2.0 - 1.0, 1.0 - aPos.y * 2.0, 0.0, 1.0); }`;
 const FS = `precision highp float;
-uniform sampler2D uTex; uniform mat3 uHinv; uniform vec2 uRes;
-uniform float uOp, uDoux, uGain, uSouffle, uMire, uT;
+varying vec2 vUv; varying vec2 vG;
+uniform sampler2D uTex, uMasque;
+uniform float uOp, uDoux, uGain, uSouffle, uMire, uAvecMasque, uAsp;
 void main(){
-  vec2 p = vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y);   // 0..1, origine en haut à gauche
-  vec3 h = uHinv * vec3(p, 1.0);
-  if (h.z <= 0.0) discard;
-  vec2 uv = h.xy / h.z;
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  vec2 uv = vUv;
   float bord = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
   float a = uDoux > 0.0 ? smoothstep(0.0, uDoux, bord) : 1.0;
+  if (uAvecMasque > 0.5) a *= texture2D(uMasque, vG).a;
   vec4 c;
   if (uMire > 0.5) {
     // mire : grille, diagonales, cercle et bord, pour caler la surface sur le réel
-    float l = 0.0;
-    vec2 q = uv * 8.0; vec2 d = abs(q - floor(q + 0.5));
-    l = max(l, 1.0 - smoothstep(0.0, 0.06, min(d.x, d.y)));
+    vec2 nc = vec2(max(2.0, floor(8.0 * uAsp + 0.5)), 8.0);   // cases carrées, quelle que soit la forme
+    vec2 q = uv * nc; vec2 d = abs(q - floor(q + 0.5));
+    float l = 1.0 - smoothstep(0.0, 0.06, min(d.x, d.y));
     l = max(l, 1.0 - smoothstep(0.0, 0.006, abs(uv.x - uv.y)));
     l = max(l, 1.0 - smoothstep(0.0, 0.006, abs(uv.x + uv.y - 1.0)));
-    float r = length((uv - 0.5) * vec2(1.0, 1.0));
-    l = max(l, 1.0 - smoothstep(0.0, 0.006, abs(r - 0.35)));
-    l = max(l, 1.0 - smoothstep(0.0, 0.012, bord));
+    vec2 cc = (uv - 0.5) * vec2(uAsp, 1.0);
+    l = max(l, 1.0 - smoothstep(0.0, 0.006, abs(length(cc) - 0.35)));
     vec3 col = mix(vec3(0.05), vec3(0.95, 0.75, 0.32), l);
     if (bord < 0.012) col = vec3(1.0);
     c = vec4(col, 1.0);
@@ -169,44 +211,109 @@ void main(){
   c.rgb *= uGain;
   gl_FragColor = c * a * uOp;
 }`;
+// fondu entre projecteurs : rampe de luminosité corrigée du gamma, multipliée sur l'image
+const VS2 = 'attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }';
+const FS2 = `precision highp float;
+uniform vec2 uRes; uniform float uGauche, uDroite, uRec, uGamma;
+void main(){
+  float x = gl_FragCoord.x / uRes.x, f = 1.0;
+  if (uGauche > 0.5) f *= pow(clamp(x / uRec, 0.0, 1.0), 1.0 / uGamma);
+  if (uDroite > 0.5) f *= pow(clamp((1.0 - x) / uRec, 0.0, 1.0), 1.0 / uGamma);
+  gl_FragColor = vec4(f, f, f, 1.0);
+}`;
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
-const prog = gl.createProgram();
-gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
-gl.linkProgram(prog); gl.useProgram(prog);
-const U = n => gl.getUniformLocation(prog, n);
-const loc = { tex: U('uTex'), hinv: U('uHinv'), res: U('uRes'), op: U('uOp'), doux: U('uDoux'), gain: U('uGain'), souffle: U('uSouffle'), mire: U('uMire'), t: U('uT') };
-const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-const ap = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
-gl.uniform1i(loc.tex, 0);
+function programme(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; }
+const prog = programme(VS, FS), prog2 = programme(VS2, FS2);
+const L = {}; ['uX0', 'uW', 'uTex', 'uMasque', 'uOp', 'uDoux', 'uGain', 'uSouffle', 'uMire', 'uAvecMasque', 'uAsp'].forEach(n => L[n] = gl.getUniformLocation(prog, n));
+const L2 = {}; ['uRes', 'uGauche', 'uDroite', 'uRec', 'uGamma'].forEach(n => L2[n] = gl.getUniformLocation(prog2, n));
+const aPos = gl.getAttribLocation(prog, 'aPos'), aUv = gl.getAttribLocation(prog, 'aUv'), aPos2 = gl.getAttribLocation(prog2, 'aPos');
+const plein = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, plein); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+gl.useProgram(prog); gl.uniform1i(L.uTex, 0); gl.uniform1i(L.uMasque, 1);
 gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 
 /* ------------------------------------------------- Homographie (carré unité → quadrilatère) */
 function homographie(q) {
   const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
   const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
-  let a, b, c, d, e, f, g, h;
-  if (Math.abs(sx) < 1e-12 && Math.abs(sy) < 1e-12) {
-    a = x1 - x0; b = x2 - x1; c = x0; d = y1 - y0; e = y2 - y1; f = y0; g = 0; h = 0;
-  } else {
-    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, den = dx1 * dy2 - dx2 * dy1;
-    g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den;
-    a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; c = x0; d = y1 - y0 + g * y1; e = y3 - y0 + h * y3; f = y0;
-  }
-  return [a, b, c, d, e, f, g, h, 1];   // (u,v,1) → (x,y,w)
+  if (Math.abs(sx) < 1e-12 && Math.abs(sy) < 1e-12) return [x1 - x0, x3 - x0, x0, y1 - y0, y3 - y0, y0, 0, 0];
+  const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, den = dx1 * dy2 - dx2 * dy1;
+  const g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
+  return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h];
 }
-function inverse3(m) {
-  const [a, b, c, d, e, f, g, h, i] = m;
-  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
-  const det = a * A + b * B + c * C;
-  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det,
-          B / det, (a * i - c * g) / det, -(a * f - c * d) / det,
-          C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+function appliqueH(H, u, v) { const w = H[6] * u + H[7] * v + 1; return [(H[0] * u + H[1] * v + H[2]) / w, (H[3] * u + H[4] * v + H[5]) / w]; }
+
+/* ------------------------------------------------- Grille : déplacements lissés autour de la perspective */
+function grilleVide(n) { return { n, d: Array.from({ length: n * n }, () => [0, 0]) }; }
+function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t;
+  return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); }
+function decalage(g, u, v) {   // interpolation Catmull-Rom des déplacements de la grille, passe par chaque point
+  const n = g.n; if (n < 3) return [0, 0];
+  const fx = u * (n - 1), fy = v * (n - 1);
+  const ix = Math.min(n - 2, Math.floor(fx)), iy = Math.min(n - 2, Math.floor(fy)), tx = fx - ix, ty = fy - iy;
+  const P = (i, j) => g.d[Math.max(0, Math.min(n - 1, j)) * n + Math.max(0, Math.min(n - 1, i))];
+  const res = [0, 0];
+  for (let c = 0; c < 2; c++) {
+    const rangs = [];
+    for (let j = -1; j <= 2; j++) rangs.push(cr(P(ix - 1, iy + j)[c], P(ix, iy + j)[c], P(ix + 1, iy + j)[c], P(ix + 2, iy + j)[c], tx));
+    res[c] = cr(rangs[0], rangs[1], rangs[2], rangs[3], ty);
+  }
+  return res;
+}
+function positionGrille(s, u, v) { const p = appliqueH(homographie(s.q), u, v), d = decalage(s.grille, u, v); return [p[0] + d[0], p[1] + d[1]]; }
+function reechantillonner(s, n) {   // changer le nombre de points sans perdre la forme
+  const ancienne = s.grille, g = grilleVide(n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) g.d[j * n + i] = decalage(ancienne, i / (n - 1), j / (n - 1));
+  for (const k of [0, n - 1, n * (n - 1), n * n - 1]) g.d[k] = [0, 0];   // les coins restent ceux de la perspective
+  s.grille = g;
+}
+
+/* ------------------------------------------------- Maillage d'une surface (mis en cache) */
+const TESS = 40;
+const indices = (() => { const a = []; for (let j = 0; j < TESS; j++) for (let i = 0; i < TESS; i++) {
+  const k = j * (TESS + 1) + i; a.push(k, k + 1, k + TESS + 1, k + 1, k + TESS + 2, k + TESS + 1); } return new Uint16Array(a); })();
+const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+const caches = new Map();   // id de surface → { cle, vb, masque: { cle, tex, avec } }
+function maillage(s) {
+  let c = caches.get(s.id); if (!c) { c = { vb: gl.createBuffer() }; caches.set(s.id, c); }
+  const cle = JSON.stringify([s.q, s.grille]);
+  if (c.cle !== cle) {
+    const H = homographie(s.q), data = new Float32Array((TESS + 1) * (TESS + 1) * 4); let k = 0;
+    for (let j = 0; j <= TESS; j++) for (let i = 0; i <= TESS; i++) {
+      const u = i / TESS, v = j / TESS, p = appliqueH(H, u, v), d = decalage(s.grille, u, v);
+      data[k++] = p[0] + d[0]; data[k++] = p[1] + d[1]; data[k++] = u; data[k++] = v;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.vb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); c.cle = cle;
+  }
+  return c;
+}
+const toileMasque = document.createElement('canvas'), toileFlou = document.createElement('canvas');
+function masqueDe(s, c) {
+  const cle = JSON.stringify([s.masques, aspectScene()]);
+  if (c.masque && c.masque.cle === cle) return c.masque;
+  if (!c.masque) c.masque = { tex: gl.createTexture() };
+  c.masque.cle = cle; c.masque.avec = s.masques.length > 0;
+  if (!c.masque.avec) return c.masque;
+  const W = 1024, H = Math.max(64, Math.round(1024 / aspectScene()));
+  for (const t of [toileMasque, toileFlou]) { t.width = W; t.height = H; }
+  const x = toileMasque.getContext('2d'), gardes = s.masques.filter(m => m.garde);
+  x.clearRect(0, 0, W, H); x.fillStyle = '#fff';
+  if (!gardes.length) x.fillRect(0, 0, W, H);
+  const trace = m => { x.beginPath(); m.pts.forEach((p, i) => i ? x.lineTo(p[0] * W, p[1] * H) : x.moveTo(p[0] * W, p[1] * H)); x.closePath(); x.fill(); };
+  // chaque forme a son propre bord adouci
+  for (const m of s.masques) {
+    x.save(); x.filter = m.doux > 0 ? `blur(${(m.doux * 40).toFixed(1)}px)` : 'none';
+    x.globalCompositeOperation = m.garde ? 'source-over' : 'destination-out'; trace(m); x.restore();
+  }
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, c.masque.tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, toileMasque); gl.activeTexture(gl.TEXTURE0);
+  return c.masque;
 }
 
 /* ------------------------------------------------- Registre des sources (éléments + textures) */
-const reg = new Map();   // cle → { tex, el, kind, pret, duree, w, h }
+const reg = new Map();
 function texture() { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -227,7 +334,7 @@ function source(cle) {
     f.src = 'matiere.html#' + cle.slice(4); $('sources-cachees').appendChild(f); s.el = f;
   } else if (cle === 'vid:amaryllis') {
     s.kind = 'video';
-    // la transparence passe par le WebM (Chrome, Firefox) ; Safari reçoit la version sur noir, à mettre en « Lumière »
+    // la transparence passe par le WebM (Chrome, Firefox) ; Safari reçoit la version sur noir, posée en « Lumière »
     const webm = document.createElement('video').canPlayType('video/webm; codecs="vp9"');
     s.el = video(webm ? 'amaryllis.webm' : 'amaryllis-noir.mp4'); s.noir = !webm;
   } else if (cle.startsWith('imp:')) {
@@ -245,10 +352,10 @@ function majSource(s, T) {
   } else if (s.kind === 'video') {
     const v = s.el;
     if (v.readyState >= 2) {
-      // toutes les fenêtres suivent la même horloge : la sortie et l'aperçu restent synchrones
+      // toutes les fenêtres suivent la même horloge : les sorties et l'aperçu restent synchrones
       if (v.duration > 0 && isFinite(v.duration)) {
-        const cible = T % v.duration;
-        if (Math.abs(v.currentTime - cible) > 0.35 && Math.abs(v.currentTime - cible) < v.duration - 0.35) v.currentTime = cible;
+        const cible = T % v.duration, e = Math.abs(v.currentTime - cible);
+        if (e > 0.35 && e < v.duration - 0.35) v.currentTime = cible;
       }
       if (v.paused) v.play().catch(() => {});
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); s.pret = true; s.w = v.videoWidth; s.h = v.videoHeight;
@@ -264,65 +371,94 @@ function majSource(s, T) {
   }
 }
 
-/* ------------------------------------------------- Son (micro) */
-const son = { on: false, niveau: 0, lent: 0, an: null, data: null };
+/* ------------------------------------------------- Son (micro) : basses, médiums, aigus */
+const son = { on: false, niveau: 0, b: 0, m: 0, a: 0, lent: [0.01, 0.01, 0.01], an: null };
 async function basculerMicro() {
   if (son.on) { son.on = false; son.stream.getTracks().forEach(t => t.stop()); $('b-micro').classList.remove('on'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const AC = window.AudioContext || window.webkitAudioContext; son.ctx = son.ctx || new AC(); await son.ctx.resume();
-    son.an = son.ctx.createAnalyser(); son.an.fftSize = 1024; son.ctx.createMediaStreamSource(stream).connect(son.an);
-    son.data = new Uint8Array(son.an.fftSize); son.stream = stream; son.on = true; $('b-micro').classList.add('on');
-    message('Micro actif : les surfaces respirent avec la musique.');
+    son.an = son.ctx.createAnalyser(); son.an.fftSize = 2048; son.an.smoothingTimeConstant = 0.5;
+    son.ctx.createMediaStreamSource(stream).connect(son.an);
+    son.f = new Uint8Array(son.an.frequencyBinCount); son.stream = stream; son.on = true; $('b-micro').classList.add('on');
+    message('Micro actif : les œuvres réagissent à la musique.');
   } catch (e) { message('Micro refusé ou indisponible.'); }
 }
 function lireSon() {
-  if (!son.on) { son.niveau *= 0.9; return; }
-  son.an.getByteTimeDomainData(son.data);
-  let e = 0; for (let i = 0; i < son.data.length; i++) { const x = (son.data[i] - 128) / 128; e += x * x; }
-  const rms = Math.sqrt(e / son.data.length);
-  son.lent += (rms - son.lent) * 0.01;                       // niveau moyen de la salle
-  const v = Math.max(0, Math.min(1, (rms - son.lent * 0.8) * 6)); // ce qui dépasse : les attaques, les basses qui frappent
-  son.niveau = v > son.niveau ? son.niveau + (v - son.niveau) * 0.6 : son.niveau * 0.9;
+  if (!son.on) { son.niveau *= 0.9; son.b *= 0.9; son.m *= 0.9; son.a *= 0.9; return; }
+  son.an.getByteFrequencyData(son.f);
+  const hz = son.ctx.sampleRate / son.an.fftSize, bande = (lo, hi) => { let e = 0, n = 0;
+    for (let i = Math.floor(lo / hz); i <= Math.min(son.f.length - 1, Math.ceil(hi / hz)); i++) { e += son.f[i]; n++; } return e / Math.max(1, n) / 255; };
+  const brut = [bande(30, 150), bande(150, 2000), bande(2000, 9000)];
+  const v = brut.map((x, i) => { son.lent[i] += (x - son.lent[i]) * 0.01; return Math.max(0, Math.min(1, (x - son.lent[i] * 0.9) * 4)); });
+  const lisse = (ancien, x) => x > ancien ? ancien + (x - ancien) * 0.6 : ancien * 0.9;
+  son.b = lisse(son.b, v[0]); son.m = lisse(son.m, v[1]); son.a = lisse(son.a, v[2]);
+  son.niveau = Math.min(1, son.b * 0.6 + son.m * 0.3 + son.a * 0.2);
 }
 
 /* ------------------------------------------------- Rendu */
 function tailleCadre() {
-  const r = $('scene').getBoundingClientRect(), A = FORMATS[st.format] || 16 / 9;
+  const A = SORTIE ? innerWidth / innerHeight : aspectScene();
   let w, h;
   if (SORTIE || document.body.classList.contains('projection')) { w = innerWidth; h = innerHeight; }
-  else { const pad = 16; w = Math.min(r.width - pad, (r.height - pad) * A); h = w / A; }
+  else { const r = $('scene').getBoundingClientRect(), pad = 16; w = Math.min(r.width - pad, (r.height - pad) * A); h = w / A; }
   $('cadre').style.width = Math.floor(w) + 'px'; $('cadre').style.height = Math.floor(h) + 'px';
   const dpr = Math.min(2, devicePixelRatio || 1);
   const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
   if (glc.width !== W || glc.height !== H) { glc.width = W; glc.height = H; ov.width = W; ov.height = H; }
 }
+const MIRE_GLOBALE = { id: '__mire', src: 'mire', q: [[0, 0], [1, 0], [1, 1], [0, 1]], op: 1, mode: 'normal', son: 0, doux: 0, grille: grilleVide(2), masques: [] };
 let dernierEnvoiSon = 0;
+function dessinerSurface(s, src, region) {
+  const c = maillage(s), m = masqueDe(s, c);
+  gl.bindBuffer(gl.ARRAY_BUFFER, c.vb);
+  gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 16, 0);
+  gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 16, 8);
+  const r = s.son * son.niveau;
+  gl.uniform1f(L.uOp, s.op); gl.uniform1f(L.uDoux, s.doux * 0.25);
+  gl.uniform1f(L.uGain, 1 + 0.55 * r); gl.uniform1f(L.uSouffle, 1 + 0.035 * r);
+  gl.uniform1f(L.uMire, src.kind === 'mire' ? 1 : 0);
+  // proportions de la surface à l'écran, pour que le cercle de la mire reste rond
+  const A = aspectScene();
+  const pw = Math.hypot((s.q[1][0] - s.q[0][0]) * A, s.q[1][1] - s.q[0][1]);
+  const ph = Math.hypot((s.q[3][0] - s.q[0][0]) * A, s.q[3][1] - s.q[0][1]);
+  gl.uniform1f(L.uAsp, ph > 0 ? pw / ph : 1);
+  gl.uniform1f(L.uAvecMasque, m.avec ? 1 : 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, m.tex); gl.activeTexture(gl.TEXTURE0);
+  if (s.mode === 'ecran' || src.noir) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindTexture(gl.TEXTURE_2D, src.tex);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+}
 function dessiner() {
   tailleCadre();
   const T = (Date.now() - st.epoch) / 1000;
   if (!SORTIE) {
-    lireSon(); $('niveau').firstChild.style.width = (son.niveau * 100).toFixed(0) + '%';
-    if (canal && performance.now() - dernierEnvoiSon > 33) { canal.postMessage({ type: 'son', v: son.niveau }); dernierEnvoiSon = performance.now(); }
+    lireSon();
+    const n = $('niveau').children; n[0].style.width = (son.b * 33).toFixed(0) + '%'; n[1].style.width = (son.m * 33).toFixed(0) + '%'; n[2].style.width = (son.a * 33).toFixed(0) + '%';
+    if (canal && performance.now() - dernierEnvoiSon > 33) { canal.postMessage({ type: 'son', v: son.niveau, b: son.b, m: son.m, a: son.a }); dernierEnvoiSon = performance.now(); }
   }
+  const region = regionSortie(NUM_SORTIE);
   gl.viewport(0, 0, glc.width, glc.height);
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   if (!st.noir) {
-    gl.enable(gl.BLEND); gl.uniform2f(loc.res, glc.width, glc.height); gl.uniform1f(loc.t, T);
+    gl.useProgram(prog); gl.enable(gl.BLEND);
+    gl.uniform1f(L.uX0, region.x0); gl.uniform1f(L.uW, region.w);
     const vus = new Set();
-    for (const s of st.surfaces) {
+    const liste = st.mireGlobale ? [MIRE_GLOBALE] : st.surfaces;
+    for (const s of liste) {
       const src = source(s.src);
       if (!vus.has(s.src)) { majSource(src, T); vus.add(s.src); }
-      if (!src.pret) continue;
-      const Hi = inverse3(homographie(s.q));
-      gl.uniformMatrix3fv(loc.hinv, false, [Hi[0], Hi[3], Hi[6], Hi[1], Hi[4], Hi[7], Hi[2], Hi[5], Hi[8]]);
-      const r = s.son * son.niveau;
-      gl.uniform1f(loc.op, s.op); gl.uniform1f(loc.doux, s.doux * 0.25);
-      gl.uniform1f(loc.gain, 1 + 0.55 * r); gl.uniform1f(loc.souffle, 1 + 0.035 * r);
-      gl.uniform1f(loc.mire, src.kind === 'mire' ? 1 : 0);
-      if (s.mode === 'ecran' || src.noir) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindTexture(gl.TEXTURE_2D, src.tex);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (src.pret) dessinerSurface(s, src, region);
+    }
+    // fondu des bords là où deux projecteurs se recouvrent
+    if (SORTIE && st.sorties.n > 1) {
+      const n = st.sorties.n, k = NUM_SORTIE;
+      gl.useProgram(prog2); gl.disableVertexAttribArray(aUv);
+      gl.bindBuffer(gl.ARRAY_BUFFER, plein); gl.enableVertexAttribArray(aPos2); gl.vertexAttribPointer(aPos2, 2, gl.FLOAT, false, 0, 0);
+      gl.uniform2f(L2.uRes, glc.width, glc.height); gl.uniform1f(L2.uGauche, k > 1 ? 1 : 0); gl.uniform1f(L2.uDroite, k < n ? 1 : 0);
+      gl.uniform1f(L2.uRec, st.sorties.rec); gl.uniform1f(L2.uGamma, st.sorties.gamma);
+      gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   }
   if (!SORTIE) dessinerPoignees();
@@ -331,76 +467,145 @@ function dessiner() {
 
 /* ------------------------------------------------- Édition (poignées, gestes) */
 const surf = () => st.surfaces[st.sel];
-function enPixels(p) { return [p[0] * ov.width, p[1] * ov.height]; }
+const px = p => [p[0] * ov.width, p[1] * ov.height];
+function pointsGrille(s) {   // positions des points de la grille (sans les coins)
+  const n = s.grille.n, out = [];
+  if (n < 3) return out;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const coin = (i === 0 || i === n - 1) && (j === 0 || j === n - 1);
+    if (!coin) out.push({ i, j, p: positionGrille(s, i / (n - 1), j / (n - 1)) });
+  }
+  return out;
+}
+function contour(s) {   // le bord réel de la surface (grille comprise)
+  const pts = [], N = 16;
+  for (let i = 0; i <= N; i++) pts.push(positionGrille(s, i / N, 0));
+  for (let j = 1; j <= N; j++) pts.push(positionGrille(s, 1, j / N));
+  for (let i = N - 1; i >= 0; i--) pts.push(positionGrille(s, i / N, 1));
+  for (let j = N - 1; j > 0; j--) pts.push(positionGrille(s, 0, j / N));
+  return pts;
+}
+function polygone(pts, ferme = true) { octx.beginPath(); pts.forEach((p, i) => { const q = px(p); i ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1]); }); if (ferme) octx.closePath(); }
+function rond(p, r, plein, trait, k) { const q = px(p); octx.beginPath(); octx.arc(q[0], q[1], r * k, 0, 7); octx.fillStyle = plein; octx.fill(); octx.lineWidth = 2 * k; octx.strokeStyle = trait; octx.stroke(); }
 function dessinerPoignees() {
   octx.clearRect(0, 0, ov.width, ov.height);
   if (document.body.classList.contains('projection')) return;
-  const k = ov.width / $('cadre').clientWidth;
+  const k = ov.width / Math.max(1, $('cadre').clientWidth);
+  // cadres des projecteurs et zones de recouvrement
+  if (st.sorties.n > 1) {
+    for (let i = 1; i <= st.sorties.n; i++) {
+      const r = regionSortie(i);
+      octx.setLineDash([6 * k, 6 * k]); octx.lineWidth = 1 * k; octx.strokeStyle = 'rgba(95,179,161,.7)';
+      octx.strokeRect(r.x0 * ov.width + k, k, r.w * ov.width - 2 * k, ov.height - 2 * k); octx.setLineDash([]);
+      octx.fillStyle = 'rgba(95,179,161,.8)'; octx.font = `${12 * k}px Jost, sans-serif`; octx.fillText('Projecteur ' + i, r.x0 * ov.width + 8 * k, 18 * k);
+      if (i > 1) { octx.fillStyle = 'rgba(95,179,161,.08)'; octx.fillRect(r.x0 * ov.width, 0, st.sorties.rec * r.w * ov.width, ov.height); }
+    }
+  }
+  if (st.mireGlobale) return;
   st.surfaces.forEach((s, i) => {
-    const pts = s.q.map(enPixels), choisie = i === st.sel;
-    octx.beginPath(); pts.forEach((p, j) => j ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath();
-    octx.lineWidth = (choisie ? 2 : 1) * k; octx.strokeStyle = choisie ? '#e0b44c' : 'rgba(232,228,218,.35)'; octx.stroke();
-    if (choisie) pts.forEach((p, j) => {
-      octx.beginPath(); octx.arc(p[0], p[1], 11 * k, 0, 7); octx.fillStyle = 'rgba(224,180,76,.25)'; octx.fill();
-      octx.lineWidth = 2 * k; octx.strokeStyle = '#e0b44c'; octx.stroke();
-      octx.fillStyle = '#e0b44c'; octx.font = `${12 * k}px Jost, sans-serif`; octx.fillText(String(j + 1), p[0] + 14 * k, p[1] - 10 * k);
+    const choisie = i === st.sel;
+    polygone(contour(s)); octx.lineWidth = (choisie ? 2 : 1) * k; octx.strokeStyle = choisie ? '#e0b44c' : 'rgba(232,228,218,.35)'; octx.stroke();
+    if (!choisie) return;
+    if (edition === 'grille' && s.grille.n >= 3) {
+      const n = s.grille.n; octx.lineWidth = 1 * k; octx.strokeStyle = 'rgba(224,180,76,.45)';
+      for (let j = 0; j < n; j++) { const l = []; for (let t = 0; t <= 20; t++) l.push(positionGrille(s, t / 20, j / (n - 1))); polygone(l, false); octx.stroke(); }
+      for (let i2 = 0; i2 < n; i2++) { const l = []; for (let t = 0; t <= 20; t++) l.push(positionGrille(s, i2 / (n - 1), t / 20)); polygone(l, false); octx.stroke(); }
+      pointsGrille(s).forEach(g => rond(g.p, 7, 'rgba(95,179,161,.35)', '#5fb3a1', k));
+    }
+    if (edition === 'masque') {
+      s.masques.forEach(m => { polygone(m.pts); octx.setLineDash([5 * k, 4 * k]); octx.lineWidth = 1.5 * k;
+        octx.strokeStyle = m.garde ? '#5fb3a1' : '#d9705a'; octx.stroke(); octx.setLineDash([]);
+        m.pts.forEach(p => rond(p, 5, 'rgba(0,0,0,.4)', m.garde ? '#5fb3a1' : '#d9705a', k)); });
+      if (masqueEnCours.length) { polygone(masqueEnCours, false); octx.lineWidth = 2 * k; octx.strokeStyle = '#e8e4da'; octx.stroke();
+        masqueEnCours.forEach((p, j) => rond(p, j ? 5 : 8, 'rgba(232,228,218,.3)', '#e8e4da', k)); }
+    }
+    if (edition !== 'masque') s.q.forEach((p, j) => {
+      rond(p, 11, 'rgba(224,180,76,.25)', '#e0b44c', k);
+      const q = px(p); octx.fillStyle = '#e0b44c'; octx.font = `${12 * k}px Jost, sans-serif`; octx.fillText(String(j + 1), q[0] + 14 * k, q[1] - 10 * k);
     });
   });
 }
-function dansQuad(p, q) {
+function dansPoly(p, poly) {
   let dedans = false;
-  for (let i = 0, j = 3; i < 4; j = i++) {
-    const [xi, yi] = q[i], [xj, yj] = q[j];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
     if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) dedans = !dedans;
   }
   return dedans;
 }
 let geste = null;
 function pointNorm(e) { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+function distPx(a, b) { const r = ov.getBoundingClientRect(); return Math.hypot((a[0] - b[0]) * r.width, (a[1] - b[1]) * r.height); }
 ov.addEventListener('pointerdown', e => {
-  const p = pointNorm(e), r = ov.getBoundingClientRect();
-  const s = surf();
+  if (st.mireGlobale) return;
+  const p = pointNorm(e), s = surf();
+  const prise = (cible, data) => { geste = data; ov.setPointerCapture(e.pointerId); };
+  if (s && edition === 'masque') {
+    for (const m of s.masques) for (let j = 0; j < m.pts.length; j++) if (distPx(m.pts[j], p) < 20) return prise(0, { masque: m, pt: j });
+    if (masqueEnCours.length >= 3 && distPx(masqueEnCours[0], p) < 22) { fermerMasque(); return; }
+    masqueEnCours.push(p); return;
+  }
   if (s) {
-    let best = -1, bd = 1e9;
-    s.q.forEach((c, j) => { const d = Math.hypot((c[0] - p[0]) * r.width, (c[1] - p[1]) * r.height); if (d < bd) { bd = d; best = j; } });
-    if (bd < 28) { geste = { coin: best, depart: p }; ov.setPointerCapture(e.pointerId); return; }
+    let best = -1, bd = 1e9; s.q.forEach((c, j) => { const d = distPx(c, p); if (d < bd) { bd = d; best = j; } });
+    if (bd < 28) return prise(0, { coin: best });
+    if (edition === 'grille') {
+      let g0 = null, gd = 1e9; for (const g of pointsGrille(s)) { const d = distPx(g.p, p); if (d < gd) { gd = d; g0 = g; } }
+      if (g0 && gd < 24) return prise(0, { grille: g0 });
+    }
   }
   for (let i = st.surfaces.length - 1; i >= 0; i--) {
-    if (dansQuad(p, st.surfaces[i].q)) {
-      if (i !== st.sel) { st.sel = i; majInterface(); }
-      geste = { tout: true, depart: p, q0: st.surfaces[i].q.map(c => c.slice()) }; ov.setPointerCapture(e.pointerId); return;
+    if (dansPoly(p, contour(st.surfaces[i]))) {
+      if (i !== st.sel) { st.sel = i; masqueEnCours = []; majInterface(); }
+      const t = st.surfaces[i];
+      return prise(0, { tout: true, depart: p, q0: t.q.map(c => c.slice()), m0: t.masques.map(m => m.pts.map(c => c.slice())) });
     }
   }
 });
 ov.addEventListener('pointermove', e => {
   if (!geste) return; const p = pointNorm(e), s = surf(); if (!s) return;
   if (geste.coin !== undefined) s.q[geste.coin] = [p[0], p[1]];
-  else { const dx = p[0] - geste.depart[0], dy = p[1] - geste.depart[1]; s.q = geste.q0.map(c => [c[0] + dx, c[1] + dy]); }
+  else if (geste.grille) {
+    const g = geste.grille, n = s.grille.n, base = appliqueH(homographie(s.q), g.i / (n - 1), g.j / (n - 1));
+    s.grille.d[g.j * n + g.i] = [p[0] - base[0], p[1] - base[1]];
+  } else if (geste.masque) geste.masque.pts[geste.pt] = [p[0], p[1]];
+  else if (geste.tout) {
+    const dx = p[0] - geste.depart[0], dy = p[1] - geste.depart[1];
+    s.q = geste.q0.map(c => [c[0] + dx, c[1] + dy]);
+    s.masques.forEach((m, i) => { m.pts = geste.m0[i].map(c => [c[0] + dx, c[1] + dy]); });   // les masques suivent la surface
+  }
   changer(false);
 });
 const finGeste = () => { if (geste) { geste = null; changer(); } };
 ov.addEventListener('pointerup', finGeste); ov.addEventListener('pointercancel', finGeste);
-// réglage fin au clavier : flèches = 1 px sur toute la surface (Maj : 10 px)
 addEventListener('keydown', e => {
   if (SORTIE) return;
   if (e.key === 'Escape' && document.body.classList.contains('projection')) { sortirProjection(); return; }
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'n' || e.key === 'N') { $('b-noir').click(); return; }
   const s = surf(); if (!s || !e.key.startsWith('Arrow')) return;
-  const px = (e.shiftKey ? 10 : 1) / ov.clientWidth, py = (e.shiftKey ? 10 : 1) / ov.clientHeight;
-  const d = { ArrowLeft: [-px, 0], ArrowRight: [px, 0], ArrowUp: [0, -py], ArrowDown: [0, py] }[e.key];
-  s.q = s.q.map(c => [c[0] + d[0], c[1] + d[1]]); changer(); e.preventDefault();
+  const dx = (e.shiftKey ? 10 : 1) / ov.clientWidth, dy = (e.shiftKey ? 10 : 1) / ov.clientHeight;
+  const d = { ArrowLeft: [-dx, 0], ArrowRight: [dx, 0], ArrowUp: [0, -dy], ArrowDown: [0, dy] }[e.key];
+  s.q = s.q.map(c => [c[0] + d[0], c[1] + d[1]]); s.masques.forEach(m => m.pts = m.pts.map(c => [c[0] + d[0], c[1] + d[1]]));
+  changer(); e.preventDefault();
 });
+function fermerMasque() {
+  const s = surf(); if (!s || masqueEnCours.length < 3) { message('Pose au moins trois points.'); return; }
+  s.masques.push({ pts: masqueEnCours, garde: $('masque-garde').value === '1', doux: $('masque-doux').value / 100 });
+  masqueEnCours = []; changer();
+}
 
 /* ------------------------------------------------- Surfaces */
 function quadPour(cle, cx = 0.5, cy = 0.5, haut = 0.6) {
-  // un rectangle aux proportions de la source, centré
-  const src = reg.get(cle), A = FORMATS[st.format] || 16 / 9;
+  const src = reg.get(cle), A = aspectScene();
   const ratio = src && src.pret && src.kind !== 'mire' ? src.w / src.h : (cle.startsWith('viv:soleil') || cle === 'vid:amaryllis' ? 0.66 : 1.3);
   const h = haut, w = Math.min(0.9, h * ratio / A);
   return [[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]];
 }
+function surfaceNeuve(cle, q) { return { id: uid(), src: cle, q, op: 1, mode: 'normal', son: 0.4, doux: 0.1, grille: grilleVide(2), masques: [] }; }
+function completer(s) { if (!s.grille) s.grille = grilleVide(2); if (!s.masques) s.masques = []; if (!s.id) s.id = uid(); return s; }
 function nouvelleSurface(cle = 'mire') {
   const n = st.surfaces.length, cx = 0.5 + (n % 3 - 1) * 0.08, cy = 0.5 + (n % 2) * 0.05;
-  st.surfaces.push({ id: Math.random().toString(36).slice(2, 8), src: cle, q: quadPour(cle, cx, cy), op: 1, mode: 'normal', son: 0.4, doux: 0.1 });
+  st.surfaces.push(surfaceNeuve(cle, quadPour(cle, cx, cy)));
   st.sel = st.surfaces.length - 1; majInterface(); changer();
 }
 
@@ -415,80 +620,27 @@ function majInterface() {
   const box = $('surfaces'); box.innerHTML = '';
   st.surfaces.forEach((s, i) => {
     const b = document.createElement('button'); b.textContent = 'Surface ' + (i + 1);
-    b.classList.toggle('on', i === st.sel); b.onclick = () => { st.sel = i; majInterface(); }; box.appendChild(b);
+    b.classList.toggle('on', i === st.sel); b.onclick = () => { st.sel = i; masqueEnCours = []; majInterface(); }; box.appendChild(b);
   });
   const s = surf(), has = !!s;
-  ['source', 'mode', 'opacite', 'doux', 'son', 'b-rect', 'b-dupliquer', 'b-supprimer'].forEach(id => $(id).disabled = !has);
+  ['source', 'mode', 'opacite', 'doux', 'son', 'b-rect', 'b-dupliquer', 'b-supprimer', 'grille-n', 'b-grille-zero', 'b-masque-fermer', 'b-masque-annuler', 'b-masque-suppr'].forEach(id => $(id).disabled = !has);
   if (s) {
     if (![...$('source').options].some(o => o.value === s.src)) majSources();
     $('source').value = s.src; $('mode').value = s.mode;
     $('opacite').value = Math.round(s.op * 100); $('doux').value = Math.round(s.doux * 100); $('son').value = Math.round(s.son * 100);
+    $('grille-n').value = String(s.grille.n);
   }
   $('format').value = st.format; $('b-noir').classList.toggle('on', st.noir);
+  $('nb-projo').value = String(st.sorties.n); $('recouvrement').value = Math.round(st.sorties.rec * 100); $('gamma').value = Math.round(st.sorties.gamma * 10);
+  $('ch-rec').style.display = $('ch-gamma').style.display = st.sorties.n > 1 ? '' : 'none';
+  $('b-mire-partout').classList.toggle('on', st.mireGlobale);
+  $('b-sortie').textContent = st.sorties.n > 1 ? `↗ Ouvrir les ${st.sorties.n} sorties` : '↗ Ouvrir la sortie';
+  document.querySelectorAll('#modes-edition button').forEach(b => b.classList.toggle('on', b.dataset.ed === edition));
+  document.body.classList.toggle('edit-masque', edition === 'masque'); document.body.classList.toggle('edit-grille', edition === 'grille');
 }
 function changer(sauver = true) {
   if (canal) canal.postMessage({ type: 'etat', st });
   if (sauver) { try { localStorage.setItem('atelier-projection', JSON.stringify(st)); } catch (e) {} }
-}
-
-if (!SORTIE) {
-  $('b-ajouter').onclick = () => nouvelleSurface(st.surfaces.length ? 'viv:soleil-avenement' : 'mire');
-  $('source').onchange = () => { const s = surf(); if (!s) return; s.src = $('source').value;
-    source(s.src);
-    if (reg.get(s.src).noir) s.mode = 'ecran';
-    majInterface(); changer(); };
-  $('mode').onchange = () => { surf().mode = $('mode').value; changer(); };
-  $('opacite').oninput = () => { surf().op = $('opacite').value / 100; changer(); };
-  $('doux').oninput = () => { surf().doux = $('doux').value / 100; changer(); };
-  $('son').oninput = () => { surf().son = $('son').value / 100; changer(); };
-  $('b-rect').onclick = () => { const s = surf(); const c = s.q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
-    const h = Math.max(0.15, Math.hypot(s.q[3][0] - s.q[0][0], s.q[3][1] - s.q[0][1])); s.q = quadPour(s.src, c[0], c[1], Math.min(0.95, h)); changer(); };
-  $('b-dupliquer').onclick = () => { const s = surf(); st.surfaces.push({ ...s, id: Math.random().toString(36).slice(2, 8), q: s.q.map(c => [c[0] + 0.04, c[1] + 0.04]) }); st.sel = st.surfaces.length - 1; majInterface(); changer(); };
-  $('b-supprimer').onclick = () => { st.surfaces.splice(st.sel, 1); st.sel = Math.max(0, st.sel - 1); majInterface(); changer(); };
-  $('format').onchange = () => { st.format = $('format').value; changer(); };
-  $('b-noir').onclick = () => { st.noir = !st.noir; majInterface(); changer(); };
-  $('b-micro').onclick = basculerMicro;
-  $('b-importer').onclick = () => $('fichier').click();
-  $('fichier').onchange = () => {
-    const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
-    const id = Math.random().toString(36).slice(2, 8);
-    imports.set(id, { nom: f.name, type: f.type, blob: f });
-    if (canal) canal.postMessage({ type: 'import', id, nom: f.name, mime: f.type, blob: f });
-    majSources();
-    if (!surf()) nouvelleSurface('imp:' + id); else { surf().src = 'imp:' + id; source(surf().src); majInterface(); changer(); }
-    message('Importé : ' + f.name + '. Une vidéo sur fond noir se pose bien en « Lumière ».');
-  };
-  $('b-sortie').onclick = () => {
-    const w = window.open('projection.html#sortie', 'atelier-sortie', 'width=960,height=540');
-    if (!w) message('La fenêtre a été bloquée : autorise les fenêtres pour cette page.');
-    else message('Glisse la fenêtre sur le projecteur, puis clique dedans pour le plein écran.');
-  };
-  $('b-plein').onclick = () => {
-    document.body.classList.add('projection');
-    pleinEcran();
-    message('Projection : touche deux fois l\'image (ou Échap) pour revenir.', 2500);
-  };
-  let dernierTap = 0;
-  $('scene').addEventListener('pointerdown', () => {
-    if (!document.body.classList.contains('projection')) return;
-    const n = performance.now(); if (n - dernierTap < 400) sortirProjection(); dernierTap = n;
-  });
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('projection')) document.body.classList.remove('projection'); });
-  $('b-enregistrer').onclick = () => {
-    const data = JSON.stringify({ format: 'atelier-projection', version: 1, st: { ...st, epoch: undefined },
-      imports: [...imports.values()].map(i => i.nom) }, null, 1);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-    a.download = 'spectacle.json'; document.body.appendChild(a); a.click(); a.remove();
-    message('Spectacle enregistré. Les fichiers importés seront à réimporter à l\'ouverture.');
-  };
-  $('b-ouvrir').onclick = () => $('fichier-show').click();
-  $('fichier-show').onchange = async () => {
-    const f = $('fichier-show').files[0]; $('fichier-show').value = ''; if (!f) return;
-    try { const d = JSON.parse(await f.text()); if (d.format !== 'atelier-projection') throw 0;
-      st = { ...d.st, epoch: Date.now() }; st.surfaces.forEach(s => { if (s.src.startsWith('imp:') && !imports.has(s.src.slice(4))) s.src = 'mire'; });
-      majInterface(); changer(); message('Spectacle ouvert.'); }
-    catch (e) { message('Ce fichier n\'est pas un spectacle de l\'atelier.'); }
-  };
 }
 function pleinEcran() {
   const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen;
@@ -499,12 +651,94 @@ function sortirProjection() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
+if (!SORTIE) {
+  $('b-ajouter').onclick = () => nouvelleSurface(st.surfaces.length ? 'viv:soleil-avenement' : 'mire');
+  $('source').onchange = () => { const s = surf(); if (!s) return; s.src = $('source').value; source(s.src); majInterface(); changer(); };
+  $('mode').onchange = () => { surf().mode = $('mode').value; changer(); };
+  $('opacite').oninput = () => { surf().op = $('opacite').value / 100; changer(); };
+  $('doux').oninput = () => { surf().doux = $('doux').value / 100; changer(); };
+  $('son').oninput = () => { surf().son = $('son').value / 100; changer(); };
+  $('b-rect').onclick = () => { const s = surf(); const c = s.q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    const h = Math.max(0.15, Math.hypot(s.q[3][0] - s.q[0][0], s.q[3][1] - s.q[0][1])); s.q = quadPour(s.src, c[0], c[1], Math.min(0.95, h));
+    s.grille = grilleVide(s.grille.n); changer(); };
+  $('b-dupliquer').onclick = () => { const s = surf(); const c = JSON.parse(JSON.stringify(s)); c.id = uid();
+    c.q = c.q.map(p => [p[0] + 0.04, p[1] + 0.04]); c.masques.forEach(m => m.pts = m.pts.map(p => [p[0] + 0.04, p[1] + 0.04]));
+    st.surfaces.push(c); st.sel = st.surfaces.length - 1; majInterface(); changer(); };
+  $('b-supprimer').onclick = () => { st.surfaces.splice(st.sel, 1); st.sel = Math.max(0, st.sel - 1); masqueEnCours = []; majInterface(); changer(); };
+  document.querySelectorAll('#modes-edition button').forEach(b => b.onclick = () => {
+    edition = b.dataset.ed; masqueEnCours = [];
+    if (edition === 'grille' && surf() && surf().grille.n < 3) { reechantillonner(surf(), 4); changer(); }
+    majInterface();
+    if (edition === 'masque') message('Touche l\'image pour poser les points de la forme, puis « Fermer la forme » (ou touche le premier point).', 4500);
+  });
+  $('grille-n').onchange = () => { reechantillonner(surf(), +$('grille-n').value); changer(); };
+  $('b-grille-zero').onclick = () => { surf().grille = grilleVide(surf().grille.n); changer(); };
+  $('b-masque-fermer').onclick = fermerMasque;
+  $('b-masque-annuler').onclick = () => { masqueEnCours.pop(); };
+  $('b-masque-suppr').onclick = () => { if (masqueEnCours.length) masqueEnCours = []; else surf().masques.pop(); changer(); };
+  $('masque-doux').oninput = () => { const s = surf(); if (s && s.masques.length && !masqueEnCours.length) { s.masques[s.masques.length - 1].doux = $('masque-doux').value / 100; changer(); } };
+  $('masque-garde').onchange = () => { const s = surf(); if (s && s.masques.length && !masqueEnCours.length) { s.masques[s.masques.length - 1].garde = $('masque-garde').value === '1'; changer(); } };
+  $('format').onchange = () => { st.format = $('format').value; majInterface(); changer(); };
+  $('nb-projo').onchange = () => { st.sorties.n = +$('nb-projo').value; majInterface(); changer(); };
+  $('recouvrement').oninput = () => { st.sorties.rec = $('recouvrement').value / 100; changer(); };
+  $('gamma').oninput = () => { st.sorties.gamma = $('gamma').value / 10; changer(); };
+  $('b-mire-partout').onclick = () => { st.mireGlobale = !st.mireGlobale; majInterface(); changer(); };
+  $('b-noir').onclick = () => { st.noir = !st.noir; majInterface(); changer(); };
+  $('b-micro').onclick = basculerMicro;
+  $('b-importer').onclick = () => $('fichier').click();
+  $('fichier').onchange = () => {
+    const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
+    const id = uid();
+    imports.set(id, { nom: f.name, type: f.type, blob: f });
+    if (canal) canal.postMessage({ type: 'import', id, nom: f.name, mime: f.type, blob: f });
+    majSources();
+    if (!surf()) nouvelleSurface('imp:' + id); else { surf().src = 'imp:' + id; source(surf().src); majInterface(); changer(); }
+    message('Importé : ' + f.name + '. Une vidéo sur fond noir se pose bien en « Lumière ».');
+  };
+  $('b-sortie').onclick = () => {
+    let bloquee = false;
+    for (let k = 1; k <= st.sorties.n; k++) {
+      const w = window.open('projection.html#sortie-' + k, 'atelier-sortie-' + k, `width=800,height=${Math.round(800 / aspectProjo())},left=${60 + (k - 1) * 40},top=${60 + (k - 1) * 40}`);
+      if (!w) bloquee = true;
+    }
+    message(bloquee ? 'Une fenêtre a été bloquée : autorise les fenêtres pour cette page.'
+      : st.sorties.n > 1 ? 'Glisse chaque fenêtre sur son projecteur (elles sont numérotées), puis clique dedans pour le plein écran.'
+      : 'Glisse la fenêtre sur le projecteur, puis clique dedans pour le plein écran.', 5000);
+  };
+  $('b-plein').onclick = () => { document.body.classList.add('projection'); pleinEcran(); message('Projection : touche deux fois l\'image (ou Échap) pour revenir.', 2500); };
+  let dernierTap = 0;
+  $('scene').addEventListener('pointerdown', () => {
+    if (!document.body.classList.contains('projection')) return;
+    const n = performance.now(); if (n - dernierTap < 400) sortirProjection(); dernierTap = n;
+  });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('projection')) document.body.classList.remove('projection'); });
+  $('b-enregistrer').onclick = () => {
+    const data = JSON.stringify({ format: 'atelier-projection', version: 2, st: { ...st, epoch: undefined }, imports: [...imports.values()].map(i => i.nom) }, null, 1);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    a.download = 'spectacle.json'; document.body.appendChild(a); a.click(); a.remove();
+    message('Spectacle enregistré. Les fichiers importés seront à réimporter à l\'ouverture.');
+  };
+  $('b-ouvrir').onclick = () => $('fichier-show').click();
+  $('fichier-show').onchange = async () => {
+    const f = $('fichier-show').files[0]; $('fichier-show').value = ''; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (d.format !== 'atelier-projection') throw 0;
+      st = normaliser({ ...d.st, epoch: Date.now() });
+      st.surfaces.forEach(s => { if (s.src.startsWith('imp:') && !imports.has(s.src.slice(4))) s.src = 'mire'; });
+      majInterface(); changer(); message('Spectacle ouvert.'); }
+    catch (e) { message('Ce fichier n\'est pas un spectacle de l\'atelier.'); }
+  };
+}
+function normaliser(x) {
+  x.sorties = x.sorties || { n: 1, rec: 0.15, gamma: 2.2 }; x.surfaces = (x.surfaces || []).map(completer);
+  x.sel = Math.max(0, Math.min(x.sel || 0, x.surfaces.length - 1)); return x;
+}
+
 /* ------------------------------------------------- Liaison entre fenêtres */
 if (canal) canal.onmessage = ev => {
   const m = ev.data;
   if (SORTIE) {
-    if (m.type === 'etat') st = m.st;
-    else if (m.type === 'son') son.niveau = m.v;
+    if (m.type === 'etat') st = normaliser(m.st);
+    else if (m.type === 'son') { son.niveau = m.v; son.b = m.b; son.m = m.m; son.a = m.a; }
     else if (m.type === 'import' && !imports.has(m.id)) imports.set(m.id, { nom: m.nom, type: m.mime, blob: m.blob });
   } else if (m.type === 'demande') {
     for (const [id, im] of imports) canal.postMessage({ type: 'import', id, nom: im.nom, mime: im.type, blob: im.blob });
@@ -515,24 +749,22 @@ if (canal) canal.onmessage = ev => {
 /* ------------------------------------------------- Démarrage */
 if (SORTIE) {
   document.body.classList.add('projection');
-  document.title = 'Sortie — atelier projection';
+  document.title = 'Sortie ' + NUM_SORTIE + ' — atelier projection';
+  $('invite').innerHTML = 'Sortie projecteur ' + NUM_SORTIE + '<br>Touche l\'écran pour passer en plein écran.';
   $('invite').classList.add('visible');
-  addEventListener('pointerdown', () => {
-    $('invite').classList.remove('visible');
-    pleinEcran();
-  });
+  addEventListener('pointerdown', () => { $('invite').classList.remove('visible'); pleinEcran(); });
   let h; addEventListener('pointermove', () => { document.body.classList.remove('cache-curseur'); clearTimeout(h); h = setTimeout(() => document.body.classList.add('cache-curseur'), 1500); });
   if (canal) canal.postMessage({ type: 'demande' });
   else $('invite').textContent = 'Ce navigateur ne relie pas les fenêtres. Utilise « Projeter sur cet écran ».';
 } else {
   majSources();
   try { const d = JSON.parse(localStorage.getItem('atelier-projection') || 'null');
-    if (d && d.surfaces) { st = { ...d, epoch: Date.now(), noir: false }; st.surfaces = st.surfaces.filter(s => !s.src.startsWith('imp:')); st.sel = Math.min(st.sel, st.surfaces.length - 1); }
+    if (d && d.surfaces) { st = normaliser({ ...d, epoch: Date.now(), noir: false, mireGlobale: false }); st.surfaces = st.surfaces.filter(s => !s.src.startsWith('imp:')); st.sel = Math.max(0, Math.min(st.sel, st.surfaces.length - 1)); }
   } catch (e) {}
   if (!st.surfaces.length) {
-    st.surfaces.push({ id: 'a', src: 'viv:soleil-avenement', q: [[0.36, 0.08], [0.64, 0.1], [0.63, 0.9], [0.37, 0.92]], op: 1, mode: 'normal', son: 0.4, doux: 0.1 });
-    st.surfaces.push({ id: 'b', src: 'vid:amaryllis', q: [[0.05, 0.3], [0.3, 0.27], [0.31, 0.75], [0.06, 0.72]], op: 1, mode: 'normal', son: 0.6, doux: 0 });
-    st.surfaces.push({ id: 'c', src: 'mire', q: [[0.7, 0.25], [0.95, 0.3], [0.94, 0.7], [0.69, 0.74]], op: 1, mode: 'normal', son: 0, doux: 0 });
+    st.surfaces.push(surfaceNeuve('viv:soleil-avenement', [[0.36, 0.08], [0.64, 0.1], [0.63, 0.9], [0.37, 0.92]]));
+    const b = surfaceNeuve('vid:amaryllis', [[0.05, 0.3], [0.3, 0.27], [0.31, 0.75], [0.06, 0.72]]); b.son = 0.6; b.doux = 0; st.surfaces.push(b);
+    const c = surfaceNeuve('mire', [[0.7, 0.25], [0.95, 0.3], [0.94, 0.7], [0.69, 0.74]]); c.son = 0; c.doux = 0; st.surfaces.push(c);
     st.sel = 0;
   }
   majInterface(); changer();
