@@ -73,7 +73,7 @@
 <body>
 <header>
   <h1>Atelier mouvement<em>projection · prototype</em></h1>
-  <nav><a href="index.html">Forme</a><a href="matiere.html">Matière</a><a href="textures.html">Textures</a><a href="projection.html" class="actif">Projection</a></nav>
+  <nav><a href="index.html">Forme</a><a href="matiere.html">Matière</a><a href="textures.html">Textures</a><a href="plongee.html">Plongée</a><a href="projection.html" class="actif">Projection</a></nav>
 </header>
 
 <div id="scene">
@@ -386,7 +386,7 @@ function source(cle) {
     // une œuvre de la bibliothèque, rejouée en direct dans sa page d'origine
     s.kind = 'vivant';
     const id = cle.slice(4), creer = o => { const f = document.createElement('iframe');
-      f.src = ({ forme: 'index.html', texture: 'textures.html' }[o && o.type] || 'matiere.html') + '#biblio:' + encodeURIComponent(id); $('sources-cachees').appendChild(f); s.el = f; };
+      f.src = ({ forme: 'index.html', texture: 'textures.html', plongee: 'plongee.html' }[o && o.type] || 'matiere.html') + '#biblio:' + encodeURIComponent(id); $('sources-cachees').appendChild(f); s.el = f; };
     if (biblio.has(id)) creer(biblio.get(id)); else majBiblio().then(() => creer(biblio.get(id)));
   } else if (cle.startsWith('imp:')) {
     const im = imports.get(cle.slice(4)); if (!im) return s;
@@ -802,7 +802,7 @@ function majSources() {
   const sel = $('source'); sel.innerHTML = '';
   for (const s of SOURCES) sel.add(new Option(s.nom, s.cle));
   if (biblio.size) { const g = document.createElement('optgroup'); g.label = 'Mes œuvres (bibliothèque)';
-    for (const [id, o] of biblio) g.appendChild(new Option(o.nom + ({ forme: ' — forme', texture: ' — texture' }[o.type] || ' — matière'), 'bib:' + id)); sel.appendChild(g); }
+    for (const [id, o] of biblio) g.appendChild(new Option(o.nom + ({ forme: ' — forme', texture: ' — texture', plongee: ' — plongée' }[o.type] || ' — matière'), 'bib:' + id)); sel.appendChild(g); }
   for (const [id, im] of imports) sel.add(new Option('Import — ' + im.nom, 'imp:' + id));
 }
 async function majBiblio() {

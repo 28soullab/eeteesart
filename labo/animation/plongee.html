@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Atelier mouvement — plongée</title>
+<meta name="claude:search" content="Mode plongée d'un atelier d'animation pour peintures : immersion en macro dans la matière d'une œuvre. Le relief, les brillances et les liquides sont lus dans l'image ; une caméra voyage au ras des reliefs, traverse la surface des liquides et y plonge. Voyages automatiques ou points de vue posés à la main, export image et vidéo, envoi vers la projection.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --fond: #0f1412; --panneau: #171e1b; --ligne: #2c3833; --texte: #e8e4da; --doux: #9aa59f; --accent: #e0b44c; --accent2: #5fb3a1; --danger: #d9705a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+    font-family: 'Jost', system-ui, sans-serif; font-weight: 300; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; border-bottom: 1px solid var(--ligne); flex-wrap: wrap; }
+  header h1 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.45rem; margin: 0; }
+  header h1 em { color: var(--doux); font-weight: 400; font-size: 1rem; margin-left: .4rem; }
+  header nav { margin-left: auto; display: flex; gap: .4rem; flex-wrap: wrap; }
+  header nav a { color: var(--doux); text-decoration: none; border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; font-weight: 400; font-size: .95rem; }
+  header nav a.actif { color: var(--accent); border-color: var(--accent); }
+  button, select, input[type=number], input[type=text] { font: inherit; font-weight: 400; font-size: .95rem; color: var(--texte); background: var(--panneau);
+    border: 1px solid var(--ligne); border-radius: 999px; padding: .5rem 1rem; cursor: pointer; min-height: 40px; }
+  select { border-radius: 8px; padding: .45rem .6rem; }
+  input[type=number] { width: 4.5rem; border-radius: 8px; padding: .4rem .5rem; }
+  input[type=text] { border-radius: 8px; padding: .4rem .6rem; width: 12em; cursor: text; -webkit-user-select: text; user-select: text; background: var(--fond); }
+  input[type=color] { width: 44px; height: 36px; border: 1px solid var(--ligne); border-radius: 8px; background: none; padding: 2px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+  button.principal { border-color: var(--accent); color: var(--accent); }
+  #scene { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: .6rem; }
+  #cadre { position: relative; box-shadow: 0 10px 40px rgba(0,0,0,.5); background: #000; }
+  #cadre canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #carte-mini { position: absolute; right: 10px; top: 10px; width: 96px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; opacity: .85; pointer-events: none; }
+  #attente { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(15,20,18,.75); font-family: 'Cormorant Garamond', serif; font-size: 1.4rem; font-style: italic; text-align: center; padding: 1rem; }
+  #attente.visible { display: flex; }
+  #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #2a332f; color: var(--texte);
+    border: 1px solid var(--accent); border-radius: 12px; padding: .7rem 1.1rem; display: none; z-index: 10; max-width: 90vw; }
+  #toast.visible { display: block; }
+  footer { border-top: 1px solid var(--ligne); padding: .6rem 1rem .9rem; background: var(--panneau); display: grid; gap: .5rem; max-height: 46vh; overflow-y: auto; }
+  .rang { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .titre-rang { font-family: 'Cormorant Garamond', serif; font-style: italic; color: var(--accent); font-size: 1.05rem; min-width: 5.5rem; }
+  .sep { width: 1px; height: 28px; background: var(--ligne); margin: 0 .2rem; }
+  .aide { color: var(--doux); font-size: .88rem; margin: .3rem 0; line-height: 1.4; }
+  details summary { cursor: pointer; color: var(--accent); font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 1.05rem; }
+  label.champ { display: inline-flex; align-items: center; gap: .45rem; color: var(--doux); font-size: .9rem; }
+  input[type=range] { accent-color: var(--accent); width: 100px; }
+  input[type=range].long { width: 220px; }
+  input[type=file] { display: none; }
+  #temps { font-variant-numeric: tabular-nums; color: var(--doux); min-width: 6em; }
+  body.vivant header, body.vivant footer { display: none; }
+  body.vivant #scene { padding: 0; }
+  body.vivant #carte-mini { display: none; }
+  body.choix-liquide #gl { cursor: crosshair; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Atelier mouvement <em>plongée</em></h1>
+  <nav>
+    <a href="index.html">Forme</a><a href="matiere.html">Matière</a><a href="textures.html">Textures</a><a href="plongee.html" class="actif">Plongée</a><a href="projection.html">Projection</a>
+  </nav>
+</header>
+
+<div id="scene">
+  <div id="cadre">
+    <canvas id="gl"></canvas>
+    <img id="carte-mini" alt="">
+    <div id="attente">Lecture de la matière…</div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<footer>
+  <div class="rang">
+    <span class="titre-rang">Œuvre</span>
+    <select id="source">
+      <option value="verte">Matière verte</option>
+      <option value="equus">Equus Igneus</option>
+      <option value="soleil">Soleil sur gouttes</option>
+    </select>
+    <button id="b-import">Importer une image…</button>
+    <input type="file" id="fichier" accept="image/*">
+    <select id="biblio"><option value="">Reprendre une plongée…</option></select>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Voyage</span>
+    <button id="b-lecture" class="principal">⏸</button>
+    <input type="range" id="position" class="long" min="0" max="1000" value="0">
+    <span id="temps">0,0 / 30 s</span>
+    <label class="champ">Durée <input type="number" id="duree" min="6" max="240" value="30"> s</label>
+    <select id="style">
+      <option value="plongee">Plonger dans un liquide</option>
+      <option value="rasant">Raser les reliefs</option>
+      <option value="survol">Survoler de haut en bas</option>
+    </select>
+    <button id="b-voyage">Nouveau voyage</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Caméra</span>
+    <button id="b-libre">Prendre la main</button>
+    <button id="b-poser">Poser ce point de vue</button>
+    <button id="b-effacer">Effacer mes points</button>
+    <span id="nb-points" class="aide"></span>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Matière</span>
+    <label class="champ">Relief <input type="range" id="relief" min="0" max="100" value="30"></label>
+    <label class="champ">Brillances <input type="range" id="brillance" min="0" max="100" value="60"></label>
+    <label class="champ">Détail macro <input type="range" id="detail" min="0" max="100" value="70"></label>
+    <div class="sep"></div>
+    <button id="b-liquide">Touche un liquide</button>
+    <label class="champ">Tolérance <input type="range" id="tolerance" min="5" max="100" value="45"></label>
+    <label class="champ">Ondes <input type="range" id="ondes" min="0" max="100" value="45"></label>
+    <button id="b-sans-liquide">Aucun liquide</button>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Lumière</span>
+    <label class="champ">Intensité <input type="range" id="intensite" min="20" max="200" value="100"></label>
+    <label class="champ">Tourne <input type="range" id="tourne" min="0" max="100" value="35"></label>
+    <label class="champ">Profondeur de champ <input type="range" id="flou" min="0" max="100" value="45"></label>
+    <label class="champ">Grain <input type="range" id="grain" min="0" max="100" value="30"></label>
+  </div>
+  <div class="rang">
+    <span class="titre-rang">Sortie</span>
+    <select id="format">
+      <option value="oeuvre">format de l'œuvre</option>
+      <option value="4:5">4:5 (Instagram)</option>
+      <option value="9:16">9:16 (vertical)</option>
+      <option value="16:9">16:9 (écran)</option>
+      <option value="1:1">carré</option>
+    </select>
+    <label class="champ">Fluidité <input type="range" id="fluidite" min="0" max="100" value="40"></label>
+    <button id="b-image">Image PNG</button>
+    <button id="b-video">Exporter la vidéo</button>
+    <div class="sep"></div>
+    <input type="text" id="nom" maxlength="60" placeholder="nom de la plongée">
+    <button id="b-garder" class="principal">Garder pour la projection</button>
+  </div>
+  <details>
+    <summary>Mode d'emploi</summary>
+    <p class="aide"><b>Ce que l'outil lit dans l'image</b> : le relief (les crêtes claires montent, les sillons sombres descendent), les brillances (les points de lumière des zones mouillées, les noirs vernis) et les liquides : une couleur que tu touches devient un bain, avec une surface plane qui ondule, reflète et laisse voir le fond. La petite carte en haut à droite montre ce que l'outil a compris : relief en gris, liquide en vert, brillances en rouge.</p>
+    <p class="aide"><b>Voyage</b> : « Nouveau voyage » trace un chemin : vue d'ensemble, descente, vol au ras des reliefs, puis plongée dans le plus grand bain. Chaque clic propose un autre chemin. <b>Prendre la main</b> : glisse pour avancer, pince ou molette pour monter et descendre, deux doigts (ou Maj + glisser) pour pencher et tourner. « Poser ce point de vue » ajoute un point au voyage, au moment où se trouve le curseur : ton propre chemin passe par ces points.</p>
+    <p class="aide"><b>Au plus près</b>, l'outil invente le grain que la photo ne contient plus : il reprend les propres coups de pinceau de l'œuvre à plus petite échelle (« Détail macro »). <b>Profondeur de champ</b> : le flou d'objectif macro, net là où l'on regarde.</p>
+  </details>
+</footer>
+
+<script src="bibliotheque.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const val = id => +$(id).value;
+function message(txt, ms = 3600) { const t = $('toast'); t.textContent = txt; t.classList.add('visible'); clearTimeout(message.h); message.h = setTimeout(() => t.classList.remove('visible'), ms); }
+const EXEMPLES = { verte: 'verte.jpg', equus: 'equus-igneus.jpg', soleil: 'soleil-fond.jpg' };
+
+/* ------------------------------------------------------------ WebGL */
+const glCanvas = $('gl');
+const gl = glCanvas.getContext('webgl', { premultipliedAlpha: false, alpha: false, preserveDrawingBuffer: true });
+const VS = 'attribute vec2 aPos; varying vec2 vUV; void main(){ vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }';
+const FS = `precision highp float;
+varying vec2 vUV;
+uniform sampler2D uAlb, uCarte;   // uCarte : R = fond (relief solide), V = brillance, B = liquide, A = niveau du liquide
+uniform vec2 uRes;
+uniform float uAsp, uT, uAmp, uTanF;
+uniform vec3 uCam, uF, uR, uU, uL;
+uniform float uInt, uBrill, uOnde, uFocus, uFlou, uDetail, uGrain, uEau, uSous;
+uniform vec3 uLiq, uBrume;
+
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y); }
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+vec2 UV(vec2 p) { return vec2(p.x / uAsp, 1.0 - p.y); }
+vec4 C(vec2 p) { return texture2D(uCarte, clamp(UV(p), 0.0, 1.0)); }
+float hors(vec2 p) { vec2 u = UV(p); return step(0.0, u.x) * step(u.x, 1.0) * step(0.0, u.y) * step(u.y, 1.0); }
+float eauEn(vec4 c) { return smoothstep(0.35, 0.65, c.b) * uEau; }
+float Hs(vec2 p) { return C(p).r * uAmp; }
+float Hl(vec2 p) { vec4 c = C(p); return mix(c.r, max(c.r, c.a), eauEn(c)) * uAmp; }
+
+// marche le long du rayon jusqu'à la surface (solide = 1 : on ignore les liquides)
+float marche(vec3 ro, vec3 rd, float solide) {
+  float haut = uAmp * 1.02, t = 0.0, tp = 0.0;
+  if (ro.z > haut) { if (rd.z > -1e-4) return -1.0; t = (ro.z - haut) / (-rd.z); tp = t; }
+  for (int i = 0; i < 150; i++) {
+    vec3 p = ro + rd * t;
+    if (p.z > haut && rd.z > 0.0) return -1.0;
+    float h = solide > 0.5 ? Hs(p.xy) : Hl(p.xy);
+    float d = p.z - h;
+    if (d < 0.0) {
+      float a = tp, b = t;
+      for (int k = 0; k < 6; k++) { float m = 0.5 * (a + b); vec3 q = ro + rd * m; float hm = solide > 0.5 ? Hs(q.xy) : Hl(q.xy); if (q.z < hm) b = m; else a = m; }
+      return 0.5 * (a + b);
+    }
+    tp = t; t += max(d * 0.45, 0.0012 * t + 2e-6);
+    if (t > 5.0) break;
+  }
+  return -1.0;
+}
+
+// couleur de l'œuvre, et au plus près le grain qu'elle ne contient plus : ses propres coups de pinceau, plus petits
+vec3 couleur(vec2 p, float fp, float bias, out vec2 bosse) {
+  vec2 uv = clamp(UV(p), 0.0, 1.0);
+  vec3 a = texture2D(uAlb, uv, bias).rgb;
+  float zoom = log2((1.0 / 2048.0) / max(fp, 1e-8));
+  float w1 = smoothstep(-0.5, 1.5, zoom) * uDetail, w2 = smoothstep(1.5, 3.5, zoom) * uDetail;
+  vec2 q1 = uv * 6.13 + vec2(0.37, 0.71), q2 = uv * 31.7 + vec2(0.13, 0.29), e = vec2(1.0 / 2048.0, 0.0);
+  float b1 = lum(texture2D(uAlb, q1, 4.0).rgb), b2 = lum(texture2D(uAlb, q2, 4.0).rgb);
+  float d1 = lum(texture2D(uAlb, q1).rgb) - b1, d2 = lum(texture2D(uAlb, q2).rgb) - b2;
+  float d1x = lum(texture2D(uAlb, q1 + e.xy * 2.0).rgb) - b1 - d1, d1y = lum(texture2D(uAlb, q1 + e.yx * 2.0).rgb) - b1 - d1;
+  a *= 1.0 + d1 * 1.1 * w1 + d2 * 0.9 * w2;
+  float g = vn(uv * 12000.0) - 0.5; a *= 1.0 + g * 0.1 * w2;
+  bosse = vec2(d1x, d1y) * 9.0 * w1;
+  return a * mix(0.25, 1.0, hors(p));
+}
+
+vec3 atelier(vec3 R) {   // ce que reflètent les liquides et les vernis : une pièce chaude, une fenêtre
+  vec3 e = mix(vec3(0.09, 0.075, 0.06), vec3(0.95, 0.88, 0.74), smoothstep(-0.15, 0.9, R.z));
+  e += vec3(2.6, 2.45, 2.2) * pow(max(dot(R, normalize(vec3(uL.xy, uL.z + 0.4))), 0.0), 220.0);
+  e += vec3(0.5, 0.55, 0.6) * pow(max(dot(R, normalize(vec3(-uL.x, -uL.y, 1.2))), 0.0), 18.0);
+  return e;
+}
+
+vec2 ondes(vec2 p) {   // pente de la surface du liquide qui frémit
+  float t = uT;
+  vec2 e = vec2(0.0009, 0.0);
+  #define OND(q) (vn((q) * 170.0 + vec2(t * 0.35, t * 0.22)) + 0.6 * vn((q) * 310.0 - vec2(t * 0.28, -t * 0.4)) + 0.3 * vn((q) * 37.0 + t * 0.1))
+  float c0 = OND(p);
+  return vec2(OND(p + e.xy) - c0, OND(p + e.yx) - c0) / e.x;
+}
+float caustique(vec2 p) {
+  float t = uT * 0.7;
+  float n = vn(p * 260.0 + vec2(t, t * 0.6)) + vn(p * 410.0 - vec2(t * 0.8, -t * 0.5));
+  return pow(smoothstep(0.3, 0.0, abs(n - 1.0)), 2.0);
+}
+
+vec3 normale(vec2 p, float e, float solide) {
+  float hx = solide > 0.5 ? Hs(p + vec2(e, 0.0)) - Hs(p - vec2(e, 0.0)) : Hl(p + vec2(e, 0.0)) - Hl(p - vec2(e, 0.0));
+  float hy = solide > 0.5 ? Hs(p + vec2(0.0, e)) - Hs(p - vec2(0.0, e)) : Hl(p + vec2(0.0, e)) - Hl(p - vec2(0.0, e));
+  return normalize(vec3(-hx, -hy, 2.0 * e));
+}
+
+vec3 eclaire(vec3 p, vec3 rd, float t, float fp, float bias, float sous) {
+  vec4 c = C(p.xy);
+  vec2 bosse; vec3 a = couleur(p.xy, fp, bias, bosse);
+  float e = max(fp * 1.5, 0.35 / 1024.0);
+  vec3 N = normale(p.xy, e, sous);
+  N = normalize(N + vec3(-bosse * 0.02, 0.0));
+  vec3 L = normalize(uL), V = -rd, H = normalize(L + V);
+  float ndl = dot(N, L), ndh = max(dot(N, H), 0.0);
+  // la photo porte déjà sa lumière : on ne fait que la déplacer
+  float pres = smoothstep(0.0016, 0.00025, fp);
+  vec3 col = a * clamp(1.0 + (0.42 * (ndl - L.z * 0.9) - 0.14) * mix(0.25, 1.0, pres) + 0.14 * mix(1.0, 0.0, pres) * 0.0, 0.45, 1.5) * mix(1.0, uInt, 0.6);
+  float g = c.g * uBrill;
+  float fr = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  col += g * (pow(ndh, 260.0) * 3.2 + pow(ndh, 40.0) * 0.12) * vec3(1.0, 0.96, 0.88) * uInt * mix(0.3, 1.0, pres);
+  col = mix(col, atelier(reflect(rd, N)), fr * g * 0.5);
+  if (sous > 0.5) col *= 0.9 + 0.5 * caustique(p.xy) * uOnde;
+  return col;
+}
+
+vec3 bain(vec3 p, vec3 rd, float t, float fp, float bias) {   // le rayon touche la surface d'un liquide
+  vec4 c = C(p.xy);
+  float e = max(fp * 2.0, 0.6 / 1024.0);
+  vec2 gl0 = vec2(C(p.xy + vec2(e, 0.0)).a - C(p.xy - vec2(e, 0.0)).a, C(p.xy + vec2(0.0, e)).a - C(p.xy - vec2(0.0, e)).a) * uAmp / (2.0 * e);
+  float proche = smoothstep(0.004, 0.0006, fp);
+  vec3 N = normalize(vec3(-gl0 - ondes(p.xy) * uOnde * 0.00035 * proche, 1.0));
+  vec3 V = -rd, L = normalize(uL), H = normalize(L + V);
+  float fr = 0.025 + 0.975 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  vec3 rf = refract(rd, N, 1.0 / 1.47);
+  float prof = max((c.a - c.r) * uAmp, 0.0004);
+  float tb = prof / max(0.08, -rf.z);
+  vec3 pb = p + rf * tb;
+  vec2 bosse; vec3 fond = couleur(pb.xy, fp, bias + 0.6, bosse);
+  vec3 trans = exp(-tb / uAmp * vec3(2.6, 1.1, 4.0) * 0.55);
+  vec3 col = fond * trans * 1.18 * (0.95 + 0.35 * caustique(pb.xy) * uOnde * proche);
+  col = mix(col, atelier(reflect(rd, N)), fr);
+  float ndh = max(dot(N, H), 0.0);
+  col += (pow(ndh, 1400.0) * 9.0 + pow(ndh, 120.0) * 0.35) * vec3(1.0, 0.97, 0.9) * uBrill * uInt;
+  return col;
+}
+
+void main() {
+  vec2 ndc = vUV * 2.0 - 1.0;
+  vec3 rd = normalize(uF + uR * ndc.x * uTanF * (uRes.x / uRes.y) + uU * ndc.y * uTanF);
+  vec3 ro = uCam;
+  float pix = 2.0 * uTanF / uRes.y;
+  vec3 col; float dist;
+  if (uSous > -0.5) {   // sous la surface d'un bain
+    float t = marche(ro, rd, 1.0);
+    float ts = rd.z > 1e-4 ? (uSous - ro.z) / rd.z : 1e9;
+    if (ts > 0.0 && (t < 0.0 || ts < t)) {   // on regarde la surface d'en dessous
+      vec3 p = ro + rd * ts;
+      vec3 N = normalize(vec3(ondes(p.xy) * uOnde * 0.00035, -1.0));
+      float cosI = -dot(rd, N);
+      vec3 rf = refract(rd, N, 1.47);
+      float fenetre = smoothstep(0.62, 0.8, cosI);   // la fenêtre de Snell, puis la réflexion totale
+      col = mix(uLiq * 0.95 * (0.85 + 0.3 * caustique(p.xy * 0.7)) + uBrume * 0.15, atelier(dot(rf, rf) > 0.0 ? rf : vec3(0.0, 0.0, 1.0)) * 0.9 * (0.8 + 0.8 * caustique(p.xy)), fenetre);
+      col = mix(col, uLiq * 0.4, 0.25);
+      dist = ts;
+    } else if (t > 0.0) {
+      vec3 p = ro + rd * t; float fp = t * pix;
+      float coc = uFlou * abs(t - uFocus) / max(t, 1e-5) * 26.0;
+      col = eclaire(p, rd, t, fp, clamp(log2(1.0 + coc), 0.0, 6.0), 1.0) * 1.15;
+      dist = t;
+    } else { col = uLiq * 0.3; dist = 1.0; }
+    // l'eau colorée absorbe et diffuse ; poussières en suspension ; rayons de lumière
+    vec3 brume = uLiq * 0.55 + vec3(0.02, 0.03, 0.0);
+    col = mix(col, brume, 1.0 - exp(-dist / uAmp * 0.18));
+    float ray = pow(vn(vec2(ndc.x * 3.0 + ndc.y * 0.8 + uT * 0.15, 0.5)), 3.0) * smoothstep(-1.0, 1.0, ndc.y);
+    col += uLiq * ray * 0.55;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k), sc = 9.0 + fk * 7.0;
+      vec2 q = vUV * vec2(uRes.x / uRes.y, 1.0) * sc + vec2(uT * 0.05 * (fk + 1.0), uT * (0.03 + 0.02 * fk)) + uCam.xy * (80.0 + 60.0 * fk);
+      vec2 id = floor(q), f = fract(q) - 0.5;
+      vec2 o = vec2(h21(id), h21(id + 7.3)) - 0.5;
+      float r = mix(0.04, 0.16, h21(id + 3.1)) * (1.0 + uFlou * (2.0 - fk));
+      float pt = smoothstep(r, r * 0.2, length(f - o * 0.6)) * step(0.55, h21(id + 1.7));
+      col += mix(uLiq, vec3(1.0, 0.95, 0.75), 0.6) * pt * (0.25 - fk * 0.05);
+    }
+  } else {
+    float t = marche(ro, rd, 0.0);
+    if (t > 0.0) {
+      vec3 p = ro + rd * t; float fp = t * pix;
+      float coc = uFlou * abs(t - uFocus) / max(t, 1e-5) * 26.0;
+      float bias = clamp(log2(1.0 + coc), 0.0, 6.0);
+      vec4 c = C(p.xy);
+      float liquide = eauEn(c) * step(c.r * uAmp + 2e-5, p.z);
+      col = liquide > 0.5 ? bain(p, rd, t, fp, bias) : eclaire(p, rd, t, fp, bias, 0.0);
+      dist = t;
+    } else { dist = 50.0; col = uBrume; }
+    float loin = 1.0 - exp(-max(0.0, dist - uFocus * 1.6) / (uFocus * 3.5 + 0.03));
+    col = mix(col, uBrume * (0.75 + 0.35 * smoothstep(-0.4, 0.4, rd.z)), loin);
+  }
+  // développement : tonalité douce, vignette, grain d'argentique
+  col = col * 1.06 / (1.0 + 0.12 * max(col.r, max(col.g, col.b)));
+  float vig = 1.0 - 0.38 * pow(length(ndc * vec2(0.85, 0.75)), 2.2);
+  col *= vig;
+  col += (h21(vUV * uRes + fract(uT * 7.13) * 91.0) - 0.5) * 0.06 * uGrain;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const tampon = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tampon); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+const U = {}; ['uAlb', 'uCarte', 'uRes', 'uAsp', 'uT', 'uAmp', 'uTanF', 'uCam', 'uF', 'uR', 'uU', 'uL', 'uInt', 'uBrill', 'uOnde', 'uFocus', 'uFlou', 'uDetail', 'uGrain', 'uEau', 'uSous', 'uLiq', 'uBrume']
+  .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+gl.uniform1i(U.uAlb, 0); gl.uniform1i(U.uCarte, 1);
+function texture(unite, repete) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repete ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repete ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  return t;
+}
+const texAlb = texture(0, true), texCarte = texture(1, false);
+function charger(t, unite, src) { gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D); }
+
+/* ------------------------------------------------------------ État */
+const etat = {
+  img: null, asp: 1, source: { kind: 'exemple', cle: 'verte' },
+  N: 1024, fond: null, niveau: null, liq: null, haut: null,   // cartes lues dans l'image (pour la caméra)
+  liquide: null,        // [r, g, b] de la couleur touchée, ou null
+  voyage: [], mesPoints: false, duree: 30, t: 0, lecture: true, t0: 0,
+  libre: false, cam: null, choixLiquide: false, graine: 1, pilote: null,
+};
+
+/* ------------------------------------------------------------ Lire la matière */
+function toile(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function flouBoite(v, W, H, r) {
+  if (r < 1) return v;
+  const tmp = new Float32Array(v.length);
+  for (let passe = 0; passe < 3; passe++) {
+    for (let y = 0; y < H; y++) { let s = 0; const o = y * W;
+      for (let x = -r; x <= r; x++) s += v[o + Math.min(W - 1, Math.max(0, x))];
+      for (let x = 0; x < W; x++) { tmp[o + x] = s / (2 * r + 1); s += v[o + Math.min(W - 1, x + r + 1)] - v[o + Math.max(0, x - r)]; } }
+    for (let x = 0; x < W; x++) { let s = 0;
+      for (let y = -r; y <= r; y++) s += tmp[Math.min(H - 1, Math.max(0, y)) * W + x];
+      for (let y = 0; y < H; y++) { v[y * W + x] = s / (2 * r + 1); s += tmp[Math.min(H - 1, y + r + 1) * W + x] - tmp[Math.max(0, y - r) * W + x]; } }
+  }
+  return v;
+}
+function maxBoite(v, W, H, r) {
+  const a = new Float32Array(v.length), b = new Float32Array(v.length);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let m = -1e9; for (let k = Math.max(0, x - r); k <= Math.min(W - 1, x + r); k++) m = Math.max(m, v[y * W + k]); a[y * W + x] = m; }
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) { let m = -1e9; for (let k = Math.max(0, y - r); k <= Math.min(H - 1, y + r); k++) m = Math.max(m, a[k * W + x]); b[y * W + x] = m; }
+  return b;
+}
+function normer(v, bas = 0.02, haut = 0.98) {
+  const ech = Array.from(v.filter((_, i) => i % 61 === 0)).sort((a, b) => a - b);
+  const lo = ech[Math.floor(ech.length * bas)], hi = ech[Math.floor(ech.length * haut)], d = Math.max(1e-6, hi - lo);
+  for (let i = 0; i < v.length; i++) v[i] = Math.min(1, Math.max(0, (v[i] - lo) / d));
+  return v;
+}
+function teinte(r, g, b) {   // h en degrés, s, v
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d > 1e-6) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+  return [h, mx > 0 ? d / mx : 0, mx];
+}
+let pixels = null;   // l'image en 1024², gardée pour relire les liquides sans tout refaire
+function analyser() {
+  const N = etat.N, c = toile(N, N), x = c.getContext('2d');
+  x.drawImage(etat.img, 0, 0, N, N);
+  pixels = x.getImageData(0, 0, N, N).data;
+  const n = N * N, L = new Float32Array(n);
+  for (let i = 0; i < n; i++) L[i] = (0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2]) / 255;
+  // relief : les crêtes claires montent, les creux sombres descendent ; trois échelles
+  const f2 = flouBoite(Float32Array.from(L), N, N, 2), f12 = flouBoite(Float32Array.from(L), N, N, 12), f40 = flouBoite(Float32Array.from(L), N, N, 40), f120 = flouBoite(Float32Array.from(L), N, N, 120);
+  const fin = new Float32Array(n), moy = new Float32Array(n), large = new Float32Array(n);
+  for (let i = 0; i < n; i++) { fin[i] = f2[i] - f12[i]; moy[i] = f12[i] - f40[i]; large[i] = f40[i] - f120[i]; }
+  normer(fin); normer(moy); normer(large);
+  const H = new Float32Array(n); for (let i = 0; i < n; i++) H[i] = 0.45 * fin[i] + 0.4 * moy[i] + 0.15 * large[i];
+  normer(H, 0.01, 0.99);
+  // brillances : points de lumière sur fond plus sombre (le mouillé), noirs profonds (vernis, encre)
+  const f6 = flouBoite(Float32Array.from(L), N, N, 6), G = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const [, s, v] = teinte(pixels[i * 4] / 255, pixels[i * 4 + 1] / 255, pixels[i * 4 + 2] / 255);
+    const eclat = Math.min(1, Math.max(0, (L[i] - f6[i] - 0.06) / 0.18)) * (1 - s * 0.7);
+    const noir = Math.min(1, Math.max(0, (0.3 - v) / 0.18));
+    G[i] = Math.max(eclat, noir * 0.75);
+  }
+  flouBoite(G, N, N, 1);
+  etat.relief0 = H; etat.brille0 = G;
+  lireLiquides();
+}
+// les liquides : la couleur touchée (et ses voisines) devient un bain à surface plane
+function lireLiquides() {
+  const N = etat.N, n = N * N, H = etat.relief0, G = etat.brille0;
+  const liq = new Float32Array(n);
+  if (etat.liquide) {
+    const [hc, sc, vc] = teinte(...etat.liquide.map(v => v / 255)), tol = val('tolerance') / 100;
+    for (let i = 0; i < n; i++) {
+      const [h, s, v] = teinte(pixels[i * 4] / 255, pixels[i * 4 + 1] / 255, pixels[i * 4 + 2] / 255);
+      let dh = Math.abs(h - hc); dh = Math.min(dh, 360 - dh);
+      const okH = 1 - Math.min(1, Math.max(0, (dh - tol * 40) / 12));
+      const okS = Math.min(1, Math.max(0, (s - sc * (0.85 - tol * 0.5)) / 0.1));
+      const okV = Math.min(1, Math.max(0, (v - vc * (0.55 - tol * 0.3)) / 0.08));
+      liq[i] = okH * okS * okV;
+    }
+    flouBoite(liq, N, N, 2);
+    for (let i = 0; i < n; i++) liq[i] = Math.min(1, Math.max(0, (liq[i] - 0.35) / 0.3));
+  }
+  // dans un bain : le fond se creuse, la surface est plane (moyenne large du relief autour)
+  const lisse = flouBoite(Float32Array.from(H), N, N, 30), fond = new Float32Array(n), niv = new Float32Array(n);
+  const berge = new Float32Array(n); for (let i = 0; i < n; i++) berge[i] = liq[i] < 0.5 ? -H[i] : -9;
+  const bergeMin = maxBoite(berge, N, N, 14);   // le plus bas des berges alentour (en négatif)
+  for (let i = 0; i < n; i++) { fond[i] = H[i] * (1 - 0.3 * liq[i]) - 0.12 * liq[i]; const b = bergeMin[i] > -8 ? -bergeMin[i] - 0.01 : lisse[i]; niv[i] = Math.min(1, Math.max(Math.min(lisse[i] - 0.015, b), fond[i] + 0.03)); }
+  flouBoite(fond, N, N, 1);
+  const surf = new Float32Array(n); for (let i = 0; i < n; i++) surf[i] = liq[i] > 0.5 ? Math.max(fond[i], niv[i]) : fond[i];
+  etat.fond = fond; etat.niveau = niv; etat.liq = liq; etat.haut = maxBoite(surf, N, N, 6);
+  const img = new ImageData(N, N);
+  for (let i = 0; i < n; i++) { img.data[i * 4] = fond[i] * 255; img.data[i * 4 + 1] = G[i] * 255; img.data[i * 4 + 2] = liq[i] * 255; img.data[i * 4 + 3] = niv[i] * 255; }
+  // WebGL ne doit pas prémultiplier l'alpha (A = niveau)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texCarte);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(img.data.buffer)); gl.generateMipmap(gl.TEXTURE_2D);
+  // teinte moyenne du liquide (pour la brume sous la surface)
+  let r = 0, g = 0, b = 0, k = 0;
+  for (let i = 0; i < n; i += 7) if (liq[i] > 0.8) { r += pixels[i * 4]; g += pixels[i * 4 + 1]; b += pixels[i * 4 + 2]; k++; }
+  etat.teinteLiq = k ? [r / k / 255, g / k / 255, b / k / 255] : [0.3, 0.4, 0.15];
+  let mr = 0, mg = 0, mb = 0, mk = 0; for (let i = 0; i < n; i += 13) { mr += pixels[i * 4]; mg += pixels[i * 4 + 1]; mb += pixels[i * 4 + 2]; mk++; }
+  etat.brume = [mr / mk / 255 * 0.8, mg / mk / 255 * 0.8, mb / mk / 255 * 0.8];
+  // petite carte de lecture
+  const m = toile(160, Math.round(160 / etat.asp)), mx = m.getContext('2d'), mi = mx.createImageData(m.width, m.height);
+  for (let y = 0; y < m.height; y++) for (let xx = 0; xx < m.width; xx++) {
+    const i = Math.floor(y / m.height * N) * N + Math.floor(xx / m.width * N), o = (y * m.width + xx) * 4, h = fond[i] * 200 + 30;
+    mi.data[o] = h * (1 - liq[i]) + G[i] * 120; mi.data[o + 1] = h * (1 - liq[i]) + liq[i] * 220; mi.data[o + 2] = h * (1 - liq[i]); mi.data[o + 3] = 255;
+  }
+  mx.putImageData(mi, 0, 0); $('carte-mini').src = m.toDataURL();
+}
+function echantillon(tab, x, y) {   // x, y : monde (x ∈ [0, asp], y ∈ [0, 1] vers le haut)
+  const N = etat.N, u = Math.min(N - 1, Math.max(0, Math.floor(x / etat.asp * N))), v = Math.min(N - 1, Math.max(0, Math.floor((1 - y) * N)));
+  return tab[v * N + u];
+}
+
+/* ------------------------------------------------------------ Voyage */
+const AMP = () => 0.005 + val('relief') / 100 * 0.045;
+function aleatoire(graine) { let s = graine * 2654435761 % 4294967296; return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296; }
+function bains() {   // les bains, du plus grand au plus petit
+  const N = etat.N, M = 256, k = N / M, vu = new Uint8Array(M * M), res = [];
+  const L = i => etat.liq[Math.floor(i / M) * k * N + (i % M) * k];
+  for (let i = 0; i < M * M; i++) {
+    if (vu[i] || L(i) < 0.5) continue;
+    const pile = [i]; vu[i] = 1; let sx = 0, sy = 0, a = 0;
+    while (pile.length) { const j = pile.pop(), x = j % M, y = (j / M) | 0; sx += x; sy += y; a++;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= M || yy >= M) continue; const q = yy * M + xx; if (!vu[q] && L(q) >= 0.5) { vu[q] = 1; pile.push(q); } } }
+    if (a > 40) res.push({ x: (sx / a + 0.5) / M * etat.asp, y: 1 - (sy / a + 0.5) / M, aire: a / (M * M) });
+  }
+  return res.sort((p, q) => q.aire - p.aire);
+}
+function reliefs(rnd, nb) {   // des endroits où le relief est riche, éloignés les uns des autres
+  const pts = [];
+  for (let i = 0; i < 500; i++) {
+    const x = (0.08 + 0.84 * rnd()) * etat.asp, y = 0.08 + 0.84 * rnd();
+    let s = 0, m = 0; const v = [];
+    for (let k = 0; k < 9; k++) { const h = echantillon(etat.fond, x + (k % 3 - 1) * 0.01, y + ((k / 3 | 0) - 1) * 0.01); v.push(h); m += h; }
+    m /= 9; for (const h of v) s += (h - m) * (h - m);
+    if (echantillon(etat.liq, x, y) < 0.3) pts.push({ x, y, s });
+  }
+  pts.sort((a, b) => b.s - a.s);
+  const choix = [];
+  for (const p of pts) { if (choix.every(q => Math.hypot(q.x - p.x, q.y - p.y) > 0.18)) choix.push(p); if (choix.length >= nb) break; }
+  return choix;
+}
+function cap(a, b) { return Math.atan2(b.y - a.y, b.x - a.x); }
+function voyageAuto() {
+  const rnd = aleatoire(etat.graine), D = etat.duree, st = $('style').value, A = etat.asp;
+  const fa = dimensions(), vueEnsemble = Math.min(0.5, A / (2 * fa)) / Math.tan(26 * Math.PI / 180) * 0.97;
+  const centre = { x: A / 2, y: 0.5 }, R = reliefs(rnd, 5), B = bains();
+  const k = [];
+  const pt = (f, p, alt, pitch, extra = {}) => k.push({ t: f * D, x: p.x, y: p.y, alt, pitch, ...extra });
+  if (st === 'survol') {
+    pt(0, centre, vueEnsemble, -90);
+    R.slice(0, 4).forEach((p, i) => pt(0.25 + i * 0.22, p, 0.32 - i * 0.07, -88 + i * 6));
+  } else {
+    const fin = st === 'plongee' && B.length ? B[0] : null;
+    pt(0, centre, vueEnsemble, -90);
+    pt(0.16, { x: centre.x + (R[0].x - centre.x) * 0.5, y: centre.y + (R[0].y - centre.y) * 0.5 }, vueEnsemble * 0.42, -82);
+    pt(0.34, R[0], 0.085, -58);
+    pt(0.5, R[1] || R[0], 0.03, -40);
+    if (fin) {
+      const a = R[1] || R[0], bord = { x: fin.x + (a.x - fin.x) * 0.35, y: fin.y + (a.y - fin.y) * 0.35 };
+      const r = Math.sqrt(fin.aire / Math.PI), d = Math.hypot(fin.x - bord.x, fin.y - bord.y) || 1, u = { x: (fin.x - bord.x) / d, y: (fin.y - bord.y) / d };
+      pt(0.64, { x: (a.x + bord.x) / 2, y: (a.y + bord.y) / 2 }, 0.016, -32);
+      pt(0.76, bord, 0.009, -30);
+      pt(0.84, fin, 0.003, -42);
+      pt(0.9, { x: fin.x + u.x * r * 0.2, y: fin.y + u.y * r * 0.2 }, 0, -18, { sous: 1 });
+      pt(1.0, { x: fin.x + u.x * r * 0.65, y: fin.y + u.y * r * 0.65 }, 0, 4, { sous: 1 });
+    } else {
+      pt(0.68, R[2] || R[0], 0.016, -14);
+      pt(0.84, R[3] || R[1] || R[0], 0.012, -18);
+      pt(1.0, R[4] || R[2] || R[0], 0.05, -40);
+    }
+  }
+  // le regard suit le chemin
+  for (let i = 0; i < k.length; i++) {
+    const a = k[Math.max(0, i - 1)], b = k[Math.min(k.length - 1, i + 1)];
+    k[i].yaw = (a === b || Math.hypot(b.x - a.x, b.y - a.y) < 1e-4) ? Math.PI / 2 : cap(a, b);
+  }
+  k[0].yaw = k[1] ? cap(k[0], k[1]) : Math.PI / 2;
+  k[0].yaw = Math.PI / 2;   // vue d'ensemble : l'œuvre droite, qui remplit le cadre
+  if (k[1]) k[1].yaw = Math.PI / 2 + 0.35 * Math.sign(Math.sin(k[2] ? k[2].yaw - Math.PI / 2 : 0) || 1);
+  for (let i = 1; i < k.length; i++) { while (k[i].yaw - k[i - 1].yaw > Math.PI) k[i].yaw -= 2 * Math.PI; while (k[i].yaw - k[i - 1].yaw < -Math.PI) k[i].yaw += 2 * Math.PI; }
+  etat.voyage = k; etat.mesPoints = false; majPoints();
+}
+function hermite(p0, p1, p2, p3, t0, t1, t2, t3, t) {   // Catmull-Rom non uniforme (en temps)
+  const s = (t - t1) / Math.max(1e-6, t2 - t1), m1 = (p2 - p0) / Math.max(1e-6, t2 - t0) * (t2 - t1), m2 = (p3 - p1) / Math.max(1e-6, t3 - t1) * (t2 - t1);
+  const s2 = s * s, s3 = s2 * s;
+  return (2 * s3 - 3 * s2 + 1) * p1 + (s3 - 2 * s2 + s) * m1 + (-2 * s3 + 3 * s2) * p2 + (s3 - s2) * m2;
+}
+function camera(T) {
+  const k = etat.voyage; if (!k.length) return { x: etat.asp / 2, y: 0.5, alt: 1, yaw: Math.PI / 2, pitch: -90, sous: 0 };
+  if (T <= k[0].t) return { ...k[0], sous: k[0].sous || 0 };
+  if (T >= k[k.length - 1].t) return { ...k[k.length - 1], sous: k[k.length - 1].sous || 0 };
+  let i = 0; while (i < k.length - 2 && T > k[i + 1].t) i++;
+  const a = k[Math.max(0, i - 1)], b = k[i], c = k[i + 1], d = k[Math.min(k.length - 1, i + 2)];
+  const s = (T - b.t) / (c.t - b.t), lisse = s * s * (3 - 2 * s);
+  const H = f => hermite(a[f], b[f], c[f], d[f], a.t === b.t ? b.t - 1 : a.t, b.t, c.t, d.t === c.t ? c.t + 1 : d.t, T);
+  // l'altitude varie en proportion (descente douce), le reste en courbe
+  const la = x => Math.log(Math.max(1e-4, x));
+  const alt = Math.exp(hermite(la(a.alt), la(b.alt), la(c.alt), la(d.alt), a.t === b.t ? b.t - 1 : a.t, b.t, c.t, d.t === c.t ? c.t + 1 : d.t, T));
+  return { x: H('x'), y: H('y'), alt, yaw: H('yaw'), pitch: b.pitch + (c.pitch - b.pitch) * lisse, sous: (b.sous || 0) + ((c.sous || 0) - (b.sous || 0)) * lisse };
+}
+
+/* ------------------------------------------------------------ Rendu */
+let tailleFixe = null;   // export : taille imposée
+function dimensions() {
+  const f = $('format').value, A = f === 'oeuvre' ? etat.asp : ({ '4:5': 0.8, '9:16': 9 / 16, '16:9': 16 / 9, '1:1': 1 })[f];
+  return A;
+}
+function cadrer() {
+  const A = dimensions(), sc = $('scene').getBoundingClientRect();
+  const W = Math.max(50, sc.width - 24), H = Math.max(50, sc.height - 24);
+  let w = W, h = W / A; if (h > H) { h = H; w = H * A; }
+  $('cadre').style.width = w + 'px'; $('cadre').style.height = h + 'px';
+  if (tailleFixe) { glCanvas.width = tailleFixe[0]; glCanvas.height = tailleFixe[1]; }
+  else {
+    const q = 0.35 + 0.65 * (1 - val('fluidite') / 100), dpr = Math.min(2, window.devicePixelRatio || 1);
+    glCanvas.width = Math.round(w * dpr * q); glCanvas.height = Math.round(h * dpr * q);
+  }
+}
+window.addEventListener('resize', cadrer);
+
+function dessiner(T) {
+  if (!etat.fond) return;
+  const AMPv = AMP();
+  let c = etat.libre && etat.cam ? etat.cam : camera(T);
+  const x = c.x, y = c.y;
+  // hauteur : au-dessus du relief le plus haut alentour ; sous la surface d'un bain si l'on plonge
+  const haut = echantillon(etat.haut, x, y) * AMPv, niv = echantillon(etat.niveau, x, y) * AMPv, fd = echantillon(etat.fond, x, y) * AMPv;
+  const dansBain = echantillon(etat.liq, x, y) > 0.5;
+  const zDessus = haut + Math.max(c.alt, 0.0012), zDessous = Math.max(fd + 0.0006, niv - Math.max(0.0012, (niv - fd) * 0.45));
+  const sous = dansBain ? c.sous : 0, z = zDessus + (zDessous - zDessus) * sous;
+  const p = c.pitch * Math.PI / 180, yw = c.yaw;
+  const F = [Math.cos(p) * Math.cos(yw), Math.cos(p) * Math.sin(yw), Math.sin(p)];
+  const R = [Math.sin(yw), -Math.cos(yw), 0];
+  const Uc = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]];
+  // mise au point : là où le regard touche la matière
+  const tSol = Math.max(0.002, (z - (dansBain && sous < 0.5 ? niv : fd)) / Math.max(0.12, -F[2]));
+  const focus = Math.min(4, tSol);
+  // lumière : elle tourne lentement autour de l'œuvre
+  const az = 2.3 + T * 0.12 * val('tourne') / 100 * 2, el = 0.62;
+  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  gl.uniform2f(U.uRes, glCanvas.width, glCanvas.height);
+  gl.uniform1f(U.uAsp, etat.asp); gl.uniform1f(U.uT, T); gl.uniform1f(U.uAmp, AMPv); gl.uniform1f(U.uTanF, Math.tan(26 * Math.PI / 180));
+  gl.uniform3f(U.uCam, x, y, z); gl.uniform3fv(U.uF, F); gl.uniform3fv(U.uR, R); gl.uniform3fv(U.uU, Uc);
+  gl.uniform3f(U.uL, Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el));
+  gl.uniform1f(U.uInt, val('intensite') / 100); gl.uniform1f(U.uBrill, val('brillance') / 100 * 1.4); gl.uniform1f(U.uOnde, val('ondes') / 100 * 2);
+  gl.uniform1f(U.uFocus, focus); gl.uniform1f(U.uFlou, val('flou') / 100); gl.uniform1f(U.uDetail, val('detail') / 100); gl.uniform1f(U.uGrain, val('grain') / 100);
+  gl.uniform1f(U.uEau, etat.liquide ? 1 : 0); gl.uniform1f(U.uSous, sous > 0.5 && dansBain ? niv : -1);
+  gl.uniform3fv(U.uLiq, etat.teinteLiq || [0.3, 0.4, 0.15]); gl.uniform3fv(U.uBrume, etat.brume || [0.3, 0.28, 0.24]);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texCarte);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  etat.camRendue = { x, y, alt: c.alt, yaw: c.yaw, pitch: c.pitch, sous: c.sous || 0 };
+}
+function boucle(now) {
+  if (etat.pilote === null) {
+    if (etat.lecture && !etat.libre) { etat.t = ((now / 1000 - etat.t0) % etat.duree + etat.duree) % etat.duree; }
+    dessiner(etat.t); majTemps();
+    requestAnimationFrame(boucle);
+  }
+}
+function majTemps() {
+  $('temps').textContent = etat.t.toFixed(1).replace('.', ',') + ' / ' + etat.duree + ' s';
+  if (document.activeElement !== $('position')) $('position').value = Math.round(etat.t / etat.duree * 1000);
+}
+
+/* ------------------------------------------------------------ Sources */
+function chargerImg(url) { return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; }); }
+async function poserImage(img, source, reglages) {
+  $('attente').classList.add('visible'); await new Promise(r => setTimeout(r, 30));
+  etat.img = img; etat.asp = (img.naturalWidth || img.width) / (img.naturalHeight || img.height); etat.source = source;
+  const A = toile(2048, 2048); A.getContext('2d').drawImage(img, 0, 0, 2048, 2048); charger(texAlb, 0, A);
+  if (reglages) appliquer(reglages);
+  else etat.liquide = source.kind === 'exemple' && source.cle === 'verte' ? [104, 128, 22] : null;
+  analyser();
+  if (!reglages || !reglages.voyage || !reglages.voyage.length) voyageAuto();
+  cadrer(); $('attente').classList.remove('visible');
+  etat.t0 = performance.now() / 1000; etat.t = 0;
+}
+$('source').onchange = async () => { const k = $('source').value; await poserImage(await chargerImg(EXEMPLES[k]), { kind: 'exemple', cle: k }); };
+$('b-import').onclick = () => $('fichier').click();
+$('fichier').onchange = async () => { const f = $('fichier').files[0]; $('fichier').value = ''; if (!f) return;
+  etat.blob = f; await poserImage(await chargerImg(URL.createObjectURL(f)), { kind: 'import', nom: f.name });
+  message('Touche un liquide dans l\'image s\'il y en a un : l\'outil en fera un bain où plonger.'); };
+
+/* ------------------------------------------------------------ Commandes */
+$('b-lecture').onclick = () => { etat.lecture = !etat.lecture; $('b-lecture').textContent = etat.lecture ? '⏸' : '▶'; if (etat.lecture) etat.t0 = performance.now() / 1000 - etat.t; };
+$('position').oninput = () => { etat.t = val('position') / 1000 * etat.duree; etat.t0 = performance.now() / 1000 - etat.t; };
+$('duree').onchange = () => { const d = Math.max(6, Math.min(240, val('duree'))), k = d / etat.duree; etat.voyage.forEach(p => p.t *= k); etat.duree = d; etat.t *= k; };
+$('b-voyage').onclick = () => { etat.graine++; voyageAuto(); etat.libre = false; $('b-libre').classList.remove('on'); etat.t0 = performance.now() / 1000; etat.t = 0; message('Nouveau chemin.'); };
+$('style').onchange = () => $('b-voyage').onclick();
+['relief', 'tolerance'].forEach(id => $(id).onchange = () => { if (etat.img) { if (id === 'tolerance') lireLiquides(); } });
+$('b-liquide').onclick = () => { etat.choixLiquide = !etat.choixLiquide; $('b-liquide').classList.toggle('on', etat.choixLiquide); document.body.classList.toggle('choix-liquide', etat.choixLiquide);
+  if (etat.choixLiquide) { etat.libre = false; etat.lecture = false; $('b-lecture').textContent = '▶'; etat.t = 0; message('Touche, dans la vue d\'ensemble, la couleur du liquide.'); } };
+$('b-sans-liquide').onclick = () => { etat.liquide = null; lireLiquides(); if (!etat.mesPoints) voyageAuto(); message('Plus de liquide : la matière est toute solide.'); };
+function majPoints() { $('nb-points').textContent = etat.mesPoints ? etat.voyage.length + ' points de vue posés' : ''; }
+$('b-libre').onclick = () => {
+  etat.libre = !etat.libre; $('b-libre').classList.toggle('on', etat.libre);
+  if (etat.libre) { etat.cam = { ...(etat.camRendue || camera(etat.t)) }; message('Glisse pour avancer, pince pour monter ou descendre, deux doigts pour pencher et tourner.'); }
+  else etat.t0 = performance.now() / 1000 - etat.t;
+};
+$('b-poser').onclick = () => {
+  const c = etat.libre && etat.cam ? etat.cam : etat.camRendue; if (!c) return;
+  if (!etat.mesPoints) { etat.voyage = []; etat.mesPoints = true; }
+  const t = etat.voyage.length ? Math.min(etat.duree, Math.max(etat.t, etat.voyage[etat.voyage.length - 1].t + 2)) : 0;
+  etat.voyage = etat.voyage.filter(p => Math.abs(p.t - t) > 0.3); etat.voyage.push({ t, ...c }); etat.voyage.sort((a, b) => a.t - b.t);
+  if (etat.voyage.length > 1) { const d = etat.voyage[etat.voyage.length - 1].t; if (d > etat.duree) { etat.duree = Math.ceil(d); $('duree').value = etat.duree; } }
+  etat.t = Math.min(etat.duree, t + 3); majPoints(); message('Point de vue posé à ' + t.toFixed(1).replace('.', ',') + ' s. Déplace-toi et pose le suivant.');
+};
+$('b-effacer').onclick = () => { voyageAuto(); message('Voyage automatique rétabli.'); };
+$('format').onchange = cadrer; $('fluidite').onchange = cadrer;
+
+// toucher : choisir un liquide, ou piloter la caméra
+const doigts = new Map(); let geste = null;
+function versMonde(e) {   // seulement en vue d'ensemble (au début du voyage) : l'image est vue d'en haut
+  const r = glCanvas.getBoundingClientRect(), c = etat.camRendue; if (!c) return null;
+  const nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = 1 - ((e.clientY - r.top) / r.height) * 2;
+  const AMPv = AMP(), z = echantillon(etat.haut, c.x, c.y) * AMPv + c.alt, k = z * Math.tan(26 * Math.PI / 180);
+  const yw = c.yaw, Fh = [Math.cos(yw), Math.sin(yw)], Rh = [Math.sin(yw), -Math.cos(yw)];
+  return { x: c.x + Rh[0] * nx * k * r.width / r.height + Fh[0] * ny * k, y: c.y + Rh[1] * nx * k * r.width / r.height + Fh[1] * ny * k };
+}
+glCanvas.addEventListener('pointerdown', e => {
+  if (etat.choixLiquide) {
+    const p = versMonde(e); if (!p) return;
+    const N = etat.N, u = Math.min(N - 1, Math.max(0, Math.floor(p.x / etat.asp * N))), v = Math.min(N - 1, Math.max(0, Math.floor((1 - p.y) * N))), i = (v * N + u) * 4;
+    etat.liquide = [pixels[i], pixels[i + 1], pixels[i + 2]]; lireLiquides(); if (!etat.mesPoints) voyageAuto();
+    etat.choixLiquide = false; $('b-liquide').classList.remove('on'); document.body.classList.remove('choix-liquide');
+    etat.lecture = true; $('b-lecture').textContent = '⏸'; etat.t0 = performance.now() / 1000;
+    message('Ce liquide devient un bain. Le voyage y plonge.'); return;
+  }
+  if (!etat.libre) { $('b-libre').onclick(); }
+  glCanvas.setPointerCapture(e.pointerId); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+glCanvas.addEventListener('pointermove', e => {
+  if (!doigts.has(e.pointerId) || !etat.libre) return;
+  const avant = doigts.get(e.pointerId), dx = e.clientX - avant.x, dy = e.clientY - avant.y, c = etat.cam, r = glCanvas.getBoundingClientRect();
+  if (doigts.size >= 2 || e.shiftKey) {
+    const pts = [...doigts.values()];
+    if (doigts.size >= 2) {
+      const autre = pts.find(p => p !== avant), d0 = Math.hypot(avant.x - autre.x, avant.y - autre.y), d1 = Math.hypot(e.clientX - autre.x, e.clientY - autre.y);
+      c.alt = Math.min(2, Math.max(0.0015, c.alt * d0 / Math.max(1, d1)));
+    }
+    c.pitch = Math.max(-90, Math.min(c.sous ? 25 : -2, c.pitch - dy / r.height * 90 * 0.5)); c.yaw -= dx / r.width * Math.PI * 0.5;
+  } else {
+    const k = (c.alt + 0.01) * 1.2, yw = c.yaw, f = -dy / r.height * k * 1.5, s = -dx / r.width * k * 1.5;
+    c.x = Math.min(etat.asp, Math.max(0, c.x + Math.cos(yw) * f + Math.sin(yw) * -s));
+    c.y = Math.min(1, Math.max(0, c.y + Math.sin(yw) * f - Math.cos(yw) * -s));
+    if (c.pitch > -89) {} else {}
+  }
+  doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+['pointerup', 'pointercancel'].forEach(n => glCanvas.addEventListener(n, e => doigts.delete(e.pointerId)));
+glCanvas.addEventListener('wheel', e => { e.preventDefault(); if (!etat.libre) $('b-libre').onclick(); etat.cam.alt = Math.min(2, Math.max(0.0015, etat.cam.alt * Math.exp(e.deltaY * 0.0015))); }, { passive: false });
+window.addEventListener('keydown', e => {
+  if (!etat.libre || e.target.tagName === 'INPUT') return;
+  const c = etat.cam, k = (c.alt + 0.01) * 0.08;
+  if (e.key === 'ArrowUp') { c.x += Math.cos(c.yaw) * k; c.y += Math.sin(c.yaw) * k; }
+  if (e.key === 'ArrowDown') { c.x -= Math.cos(c.yaw) * k; c.y -= Math.sin(c.yaw) * k; }
+  if (e.key === 'ArrowLeft') c.yaw += 0.08; if (e.key === 'ArrowRight') c.yaw -= 0.08;
+  if (e.key === 'PageUp') c.alt *= 1.15; if (e.key === 'PageDown') c.alt = Math.max(0.0015, c.alt / 1.15);
+  if (e.key === 's') c.sous = c.sous ? 0 : 1;
+});
+
+/* ------------------------------------------------------------ Sortie */
+async function sauver(nom, blob) {
+  const f = new File([blob], nom, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function tailleExport() { const A = dimensions(); return A >= 1 ? [Math.round(1080 * A / 2) * 2, 1080] : [1080, Math.round(1080 / A / 2) * 2]; }
+$('b-image').onclick = () => { tailleFixe = tailleExport(); cadrer(); dessiner(etat.t); glCanvas.toBlob(b => { sauver('plongee.png', b); tailleFixe = null; cadrer(); }, 'image/png'); };
+$('b-video').onclick = async () => {
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = window.MediaRecorder && types.find(t => MediaRecorder.isTypeSupported(t));
+  if (!type) { message('Ce navigateur ne sait pas enregistrer de vidéo.'); return; }
+  tailleFixe = tailleExport(); cadrer();
+  const morceaux = [], rec = new MediaRecorder(glCanvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 16e6 });
+  rec.ondataavailable = e => e.data.size && morceaux.push(e.data);
+  const fini = new Promise(ok => rec.onstop = ok);
+  etat.libre = false; $('b-libre').classList.remove('on'); etat.lecture = true; etat.t0 = performance.now() / 1000; etat.t = 0;
+  rec.start(); message('Enregistrement du voyage (' + etat.duree + ' s)…', etat.duree * 1000);
+  await new Promise(r => setTimeout(r, etat.duree * 1000)); rec.stop(); await fini;
+  tailleFixe = null; cadrer();
+  sauver('plongee.' + (type.includes('mp4') ? 'mp4' : 'webm'), new Blob(morceaux, { type: type.split(';')[0] }));
+};
+
+/* ------------------------------------------------------------ Bibliothèque : garder, reprendre */
+const REGLAGES = ['relief', 'brillance', 'detail', 'tolerance', 'ondes', 'intensite', 'tourne', 'flou', 'grain', 'style', 'format'];
+function lireReglages() { const r = {}; REGLAGES.forEach(id => r[id] = $(id).value); return { ...r, liquide: etat.liquide, voyage: etat.voyage, mesPoints: etat.mesPoints, duree: etat.duree }; }
+function appliquer(r) {
+  REGLAGES.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
+  etat.liquide = r.liquide || null; etat.voyage = r.voyage || []; etat.mesPoints = !!r.mesPoints; etat.duree = r.duree || 30; $('duree').value = etat.duree; majPoints();
+}
+$('b-garder').onclick = async () => {
+  try {
+    const nom = $('nom').value.trim() || 'Plongée';
+    const c = toile(Math.min(2048, etat.img.naturalWidth || etat.img.width), Math.round(Math.min(2048, etat.img.naturalWidth || etat.img.width) / etat.asp));
+    c.getContext('2d').drawImage(etat.img, 0, 0, c.width, c.height);
+    const id = await Bibliotheque.garder({ id: etat.idBiblio, nom, type: 'plongee', ratio: dimensions(), vignette: Bibliotheque.vignette(glCanvas),
+      image: await Bibliotheque.versBlob(c, 'image/jpeg', 0.93), reglages: lireReglages() });
+    etat.idBiblio = id; majBiblio(); message('« ' + nom + ' » est dans la bibliothèque : la projection peut la jouer.');
+  } catch (e) { message('Impossible de garder : ' + (e.message || e)); }
+};
+async function majBiblio() {
+  try { const l = (await Bibliotheque.lister()).filter(o => o.type === 'plongee');
+    $('biblio').innerHTML = '<option value="">Reprendre une plongée…</option>' + l.map(o => `<option value="${o.id}">${o.nom}</option>`).join(''); } catch (e) {}
+}
+async function reprendre(id) {
+  const o = await Bibliotheque.lire(id); if (!o) return;
+  etat.idBiblio = id; $('nom').value = o.nom;
+  await poserImage(await chargerImg(URL.createObjectURL(o.image)), { kind: 'biblio', id }, o.reglages);
+}
+$('biblio').onchange = () => { if ($('biblio').value) reprendre($('biblio').value); };
+Bibliotheque.surChangement(majBiblio);
+
+// pour la projection et l'enregistrement image par image : le temps vient de l'extérieur
+window.atelierVivant = {
+  pret: () => !!etat.fond, duree: () => etat.duree, canvas: glCanvas,
+  poser(T) { etat.pilote = T; etat.t = ((T % etat.duree) + etat.duree) % etat.duree; dessiner(etat.t); },
+};
+
+(async () => {
+  majBiblio();
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('biblio:')) { document.body.classList.add('vivant'); await reprendre(h.slice(7)); }
+  else await poserImage(await chargerImg(EXEMPLES.verte), { kind: 'exemple', cle: 'verte' });
+  cadrer(); requestAnimationFrame(boucle);
+})();
+</script>
+</body>
+</html>
