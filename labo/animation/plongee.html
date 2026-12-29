@@ -94,6 +94,7 @@
     <label class="champ">Durée <input type="number" id="duree" min="6" max="240" value="30"> s</label>
     <select id="style">
       <option value="plongee">Plonger dans un liquide</option>
+      <option value="fixe">Caméra fixe : la matière vit</option>
       <option value="rasant">Raser les reliefs</option>
       <option value="survol">Survoler de haut en bas</option>
     </select>
@@ -110,6 +111,7 @@
     <span class="titre-rang">Matière</span>
     <label class="champ">Relief <input type="range" id="relief" min="0" max="100" value="30"></label>
     <label class="champ">Brillances <input type="range" id="brillance" min="0" max="100" value="60"></label>
+    <label class="champ">Vie de la matière <input type="range" id="vie" min="0" max="100" value="60"></label>
     <label class="champ">Détail macro <input type="range" id="detail" min="0" max="100" value="70"></label>
     <div class="sep"></div>
     <button id="b-liquide">Touche un liquide</button>
@@ -168,13 +170,22 @@ uniform float uAsp, uT, uAmp, uTanF;
 uniform vec3 uCam, uF, uR, uU, uL;
 uniform float uInt, uBrill, uOnde, uFocus, uFlou, uDetail, uGrain, uEau, uSous;
 uniform vec3 uLiq, uBrume;
+uniform sampler2D uFlux;   // R,V = sens du mouvement (fil de la matière), B = mobilité, A = phase
+uniform float uVie, uFixe;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y); }
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-vec2 UV(vec2 p) { return vec2(p.x / uAsp, 1.0 - p.y); }
+vec2 UV(vec2 p) {
+  vec2 u = vec2(p.x / uAsp, 1.0 - p.y);
+  // la matière respire et glisse le long de son propre fil : chaque zone à son rythme
+  vec4 f = texture2D(uFlux, clamp(u, 0.0, 1.0));
+  vec2 d = f.rg * 2.0 - 1.0; float ph = f.a * 6.2832;
+  float o = sin(uT * 0.55 + ph) + 0.45 * sin(uT * 0.23 + ph * 2.7) + 0.25 * sin(uT * 1.3 + ph * 4.1) * f.b;
+  return u + d * f.b * o * uVie * 0.009;
+}
 vec4 C(vec2 p) { return texture2D(uCarte, clamp(UV(p), 0.0, 1.0)); }
 float hors(vec2 p) { vec2 u = UV(p); return step(0.0, u.x) * step(u.x, 1.0) * step(0.0, u.y) * step(u.y, 1.0); }
 float eauEn(vec4 c) { return smoothstep(0.35, 0.65, c.b) * uEau; }
@@ -252,9 +263,13 @@ vec3 eclaire(vec3 p, vec3 rd, float t, float fp, float bias, float sous) {
   vec3 L = normalize(uL), V = -rd, H = normalize(L + V);
   float ndl = dot(N, L), ndh = max(dot(N, H), 0.0);
   // la photo porte déjà sa lumière : on ne fait que la déplacer
-  float pres = smoothstep(0.0016, 0.00025, fp);
-  vec3 col = a * clamp(1.0 + (0.42 * (ndl - L.z * 0.9) - 0.14) * mix(0.25, 1.0, pres) + 0.14 * mix(1.0, 0.0, pres) * 0.0, 0.45, 1.5) * mix(1.0, uInt, 0.6);
+  float pres = max(smoothstep(0.0016, 0.00025, fp), uFixe * 0.75);
+  vec3 col = a * clamp(1.0 + (0.42 * (ndl - L.z * 0.9) - 0.04) * mix(0.25, 1.0, pres) + 0.14 * mix(1.0, 0.0, pres) * 0.0, 0.45, 1.5) * mix(1.0, uInt, 0.6);
   float g = c.g * uBrill;
+  // l'encre noire : des éclats mouillés qui courent le long des veines
+  float encre = smoothstep(0.24, 0.07, lum(a));
+  float eclat = pow(vn(p.xy * 700.0 + uT * vec2(0.5, -0.35)) * vn(p.xy * 1300.0 - uT * vec2(0.3, 0.45)), 3.0);
+  g += encre * eclat * 3.5 * uVie;
   float fr = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
   col += g * (pow(ndh, 260.0) * 3.2 + pow(ndh, 40.0) * 0.12) * vec3(1.0, 0.96, 0.88) * uInt * mix(0.3, 1.0, pres);
   col = mix(col, atelier(reflect(rd, N)), fr * g * 0.5);
@@ -266,7 +281,7 @@ vec3 bain(vec3 p, vec3 rd, float t, float fp, float bias) {   // le rayon touche
   vec4 c = C(p.xy);
   float e = max(fp * 2.0, 0.6 / 1024.0);
   vec2 gl0 = vec2(C(p.xy + vec2(e, 0.0)).a - C(p.xy - vec2(e, 0.0)).a, C(p.xy + vec2(0.0, e)).a - C(p.xy - vec2(0.0, e)).a) * uAmp / (2.0 * e);
-  float proche = smoothstep(0.004, 0.0006, fp);
+  float proche = max(smoothstep(0.004, 0.0006, fp), uFixe * 0.6);
   vec3 N = normalize(vec3(-gl0 - ondes(p.xy) * uOnde * 0.00035 * proche, 1.0));
   vec3 V = -rd, L = normalize(uL), H = normalize(L + V);
   float fr = 0.025 + 0.975 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
@@ -275,10 +290,11 @@ vec3 bain(vec3 p, vec3 rd, float t, float fp, float bias) {   // le rayon touche
   float tb = prof / max(0.08, -rf.z);
   vec3 pb = p + rf * tb;
   vec2 bosse; vec3 fond = couleur(pb.xy, fp, bias + 0.6, bosse);
-  vec3 trans = exp(-tb / uAmp * vec3(2.6, 1.1, 4.0) * 0.55);
+  vec3 trans = exp(-tb / uAmp * vec3(2.6, 1.1, 4.0) * mix(0.55, 0.18, uFixe));
   vec3 col = fond * trans * 1.18 * (0.95 + 0.35 * caustique(pb.xy) * uOnde * proche);
   col = mix(col, atelier(reflect(rd, N)), fr);
   float ndh = max(dot(N, H), 0.0);
+  col *= 1.0 + 0.14 * uVie * sin(uT * 0.7 + vn(p.xy * 18.0) * 6.2832);   // le bain pulse doucement
   col += (pow(ndh, 1400.0) * 9.0 + pow(ndh, 120.0) * 0.35) * vec3(1.0, 0.97, 0.9) * uBrill * uInt;
   return col;
 }
@@ -337,7 +353,7 @@ void main() {
   }
   // développement : tonalité douce, vignette, grain d'argentique
   col = col * 1.06 / (1.0 + 0.12 * max(col.r, max(col.g, col.b)));
-  float vig = 1.0 - 0.38 * pow(length(ndc * vec2(0.85, 0.75)), 2.2);
+  float vig = 1.0 - mix(0.38, 0.18, uFixe) * pow(length(ndc * vec2(0.85, 0.75)), 2.2);
   col *= vig;
   col += (h21(vUV * uRes + fract(uT * 7.13) * 91.0) - 0.5) * 0.06 * uGrain;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -349,16 +365,16 @@ if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgram
 gl.useProgram(prog);
 const tampon = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tampon); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const aPos = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-const U = {}; ['uAlb', 'uCarte', 'uRes', 'uAsp', 'uT', 'uAmp', 'uTanF', 'uCam', 'uF', 'uR', 'uU', 'uL', 'uInt', 'uBrill', 'uOnde', 'uFocus', 'uFlou', 'uDetail', 'uGrain', 'uEau', 'uSous', 'uLiq', 'uBrume']
+const U = {}; ['uAlb', 'uCarte', 'uRes', 'uAsp', 'uT', 'uAmp', 'uTanF', 'uCam', 'uF', 'uR', 'uU', 'uL', 'uInt', 'uBrill', 'uOnde', 'uFocus', 'uFlou', 'uDetail', 'uGrain', 'uEau', 'uSous', 'uLiq', 'uBrume', 'uFlux', 'uVie', 'uFixe']
   .forEach(n => U[n] = gl.getUniformLocation(prog, n));
-gl.uniform1i(U.uAlb, 0); gl.uniform1i(U.uCarte, 1);
+gl.uniform1i(U.uAlb, 0); gl.uniform1i(U.uCarte, 1); gl.uniform1i(U.uFlux, 2);
 function texture(unite, repete) {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repete ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repete ? gl.REPEAT : gl.CLAMP_TO_EDGE);
   return t;
 }
-const texAlb = texture(0, true), texCarte = texture(1, false);
+const texAlb = texture(0, true), texCarte = texture(1, false), texFlux = texture(2, false);
 function charger(t, unite, src) { gl.activeTexture(gl.TEXTURE0 + unite); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D); }
 
 /* ------------------------------------------------------------ État */
@@ -439,11 +455,25 @@ function lireLiquides() {
       let dh = Math.abs(h - hc); dh = Math.min(dh, 360 - dh);
       const okH = 1 - Math.min(1, Math.max(0, (dh - tol * 40) / 12));
       const okS = Math.min(1, Math.max(0, (s - sc * (0.85 - tol * 0.5)) / 0.1));
-      const okV = Math.min(1, Math.max(0, (v - vc * (0.55 - tol * 0.3)) / 0.08));
+      const okV = Math.min(1, Math.max(0, (v - vc * (0.3 - tol * 0.2)) / 0.06));
       liq[i] = okH * okS * okV;
     }
     flouBoite(liq, N, N, 2);
     for (let i = 0; i < n; i++) liq[i] = Math.min(1, Math.max(0, (liq[i] - 0.35) / 0.3));
+    // le cœur sombre d'un bain, entouré de son halo, est du liquide aussi
+    const dehors = new Uint8Array(n), pile = [];
+    for (let k = 0; k < N; k++) for (const i of [k, (N - 1) * N + k, k * N, k * N + N - 1]) if (liq[i] < 0.5 && !dehors[i]) { dehors[i] = 1; pile.push(i); }
+    while (pile.length) { const i = pile.pop(), x = i % N;
+      for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (j >= 0 && j < n && !dehors[j] && liq[j] < 0.5) { dehors[j] = 1; pile.push(j); } }
+    const vu = new Uint8Array(n);
+    for (let i0 = 0; i0 < n; i0++) {
+      if (dehors[i0] || vu[i0] || liq[i0] >= 0.5) continue;
+      const zone = [i0]; vu[i0] = 1;
+      for (let z = 0; z < zone.length && zone.length < n * 0.03; z++) { const i = zone[z], x = i % N;
+        for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (j >= 0 && j < n && !vu[j] && !dehors[j] && liq[j] < 0.5) { vu[j] = 1; zone.push(j); } }
+      if (zone.length < n * 0.03) for (const i of zone) liq[i] = 1;
+    }
+    flouBoite(liq, N, N, 1);
   }
   // dans un bain : le fond se creuse, la surface est plane (moyenne large du relief autour)
   const lisse = flouBoite(Float32Array.from(H), N, N, 30), fond = new Float32Array(n), niv = new Float32Array(n);
@@ -452,6 +482,7 @@ function lireLiquides() {
   for (let i = 0; i < n; i++) { fond[i] = H[i] * (1 - 0.3 * liq[i]) - 0.12 * liq[i]; const b = bergeMin[i] > -8 ? -bergeMin[i] - 0.01 : lisse[i]; niv[i] = Math.min(1, Math.max(Math.min(lisse[i] - 0.015, b), fond[i] + 0.03)); }
   flouBoite(fond, N, N, 1);
   const surf = new Float32Array(n); for (let i = 0; i < n; i++) surf[i] = liq[i] > 0.5 ? Math.max(fond[i], niv[i]) : fond[i];
+  flux(liq);
   etat.fond = fond; etat.niveau = niv; etat.liq = liq; etat.haut = flouBoite(maxBoite(surf, N, N, 18), N, N, 14); etat.nivLisse = flouBoite(Float32Array.from(niv), N, N, 24); etat.fondLisse = flouBoite(Float32Array.from(fond), N, N, 10); etat.liqLisse = flouBoite(Float32Array.from(liq), N, N, 16); etat.trajet = null;
   const img = new ImageData(N, N);
   for (let i = 0; i < n; i++) { img.data[i * 4] = fond[i] * 255; img.data[i * 4 + 1] = G[i] * 255; img.data[i * 4 + 2] = liq[i] * 255; img.data[i * 4 + 3] = niv[i] * 255; }
@@ -477,6 +508,36 @@ function lire(tab, x, y) {   // bilinéaire : la caméra glisse au lieu de saute
   const N = etat.N, u = Math.min(N - 1.001, Math.max(0, x / etat.asp * N - 0.5)), v = Math.min(N - 1.001, Math.max(0, (1 - y) * N - 0.5));
   const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, o = j * N + i;
   return (tab[o] * (1 - fu) + tab[o + 1] * fu) * (1 - fv) + (tab[o + N] * (1 - fu) + tab[o + N + 1] * fu) * fv;
+}
+// le fil de la matière : sens des coups de spatule et de pinceau, courant autour des bains, mobilité de chaque zone
+function flux(liq) {
+  const N = etat.N, n = N * N, H = flouBoite(Float32Array.from(etat.relief0), N, N, 3);
+  const jxx = new Float32Array(n), jxy = new Float32Array(n), jyy = new Float32Array(n);
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x, gx = H[i + 1] - H[i - 1], gy = H[i + N] - H[i - N]; jxx[i] = gx * gx; jxy[i] = gx * gy; jyy[i] = gy * gy; }
+  [jxx, jxy, jyy].forEach(a => flouBoite(a, N, N, 14));
+  let sx = 0, sy = 0; const dx = new Float32Array(n), dy = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const th = 0.5 * Math.atan2(2 * jxy[i], jxx[i] - jyy[i]) + Math.PI / 2; dx[i] = Math.cos(th); dy[i] = Math.sin(th);
+    sx += Math.cos(2 * th); sy += Math.sin(2 * th); }
+  const t0 = 0.5 * Math.atan2(sy, sx), gx0 = Math.cos(t0), gy0 = Math.sin(t0);   // le courant dominant de l'œuvre
+  for (let i = 0; i < n; i++) if (dx[i] * gx0 + dy[i] * gy0 < 0) { dx[i] = -dx[i]; dy[i] = -dy[i]; }
+  // autour des bains : le liquide tourne le long de ses berges
+  const L = flouBoite(Float32Array.from(liq), N, N, 10), Lp = flouBoite(Float32Array.from(liq), N, N, 4);
+  const sombre = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const r = pixels[i * 4], g = pixels[i * 4 + 1], b = pixels[i * 4 + 2]; sombre[i] = Math.max(0, Math.min(1, (80 - Math.max(r, g, b)) / 50)); }
+  flouBoite(sombre, N, N, 4);
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+    const i = y * N + x, gx = L[i + 1] - L[i - 1], gy = L[i + N] - L[i - N], m = Math.hypot(gx, gy);
+    if (m > 1e-4) { const w = Math.min(1, m * 40); dx[i] = dx[i] * (1 - w) + (-gy / m) * w; dy[i] = dy[i] * (1 - w) + (gx / m) * w; }
+  }
+  flouBoite(dx, N, N, 8); flouBoite(dy, N, N, 8);
+  const ph = new Float32Array(n); for (let i = 0; i < n; i++) ph[i] = Math.random(); flouBoite(ph, N, N, 40); normer(ph);
+  const img = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const mob = Math.min(1, 0.45 + 0.55 * Lp[i] + 0.35 * sombre[i]);
+    img[i * 4] = (dx[i] * 0.5 + 0.5) * 255; img[i * 4 + 1] = (dy[i] * 0.5 + 0.5) * 255; img[i * 4 + 2] = mob * 255; img[i * 4 + 3] = ph[i] * 255;
+  }
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texFlux);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
 }
 function echantillon(tab, x, y) {   // x, y : monde (x ∈ [0, asp], y ∈ [0, 1] vers le haut)
   const N = etat.N, u = Math.min(N - 1, Math.max(0, Math.floor(x / etat.asp * N))), v = Math.min(N - 1, Math.max(0, Math.floor((1 - y) * N)));
@@ -519,7 +580,9 @@ function voyageAuto() {
   const centre = { x: A / 2, y: 0.5 }, R = reliefs(rnd, 5), B = bains();
   const k = [];
   const pt = (f, p, alt, pitch, extra = {}) => k.push({ t: f * D, x: p.x, y: p.y, alt, pitch, ...extra });
-  if (st === 'survol') {
+  if (st === 'fixe') {
+    pt(0, centre, vueEnsemble, -90); pt(1, centre, vueEnsemble, -90);
+  } else if (st === 'survol') {
     pt(0, centre, vueEnsemble, -90);
     R.slice(0, 4).forEach((p, i) => pt(0.25 + i * 0.22, p, 0.32 - i * 0.07, -88 + i * 6));
   } else {
@@ -550,6 +613,7 @@ function voyageAuto() {
   k[0].yaw = k[1] ? cap(k[0], k[1]) : Math.PI / 2;
   k[0].yaw = Math.PI / 2;   // vue d'ensemble : l'œuvre droite, qui remplit le cadre
   if (k[1]) k[1].yaw = Math.PI / 2 + 0.35 * Math.sign(Math.sin(k[2] ? k[2].yaw - Math.PI / 2 : 0) || 1);
+  if (st === 'fixe') k.forEach(q => q.yaw = Math.PI / 2);
   for (let i = 1; i < k.length; i++) { while (k[i].yaw - k[i - 1].yaw > Math.PI) k[i].yaw -= 2 * Math.PI; while (k[i].yaw - k[i - 1].yaw < -Math.PI) k[i].yaw += 2 * Math.PI; }
   etat.voyage = k; etat.mesPoints = false; majPoints();
 }
@@ -652,6 +716,8 @@ function dessiner(T) {
   gl.uniform3fv(U.uLiq, etat.teinteLiq || [0.3, 0.4, 0.15]); gl.uniform3fv(U.uBrume, etat.brume || [0.3, 0.28, 0.24]);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texCarte);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texFlux);
+  gl.uniform1f(U.uVie, val('vie') / 100); gl.uniform1f(U.uFixe, $('style').value === 'fixe' && !etat.libre ? 1 : 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   etat.camRendue = { x, y, alt: c.alt, yaw: c.yaw, pitch: c.pitch, sous: c.sous || 0 };
 }
@@ -787,7 +853,7 @@ $('b-video').onclick = async () => {
 };
 
 /* ------------------------------------------------------------ Bibliothèque : garder, reprendre */
-const REGLAGES = ['relief', 'brillance', 'detail', 'tolerance', 'ondes', 'intensite', 'tourne', 'flou', 'grain', 'style', 'format'];
+const REGLAGES = ['vie', 'relief', 'brillance', 'detail', 'tolerance', 'ondes', 'intensite', 'tourne', 'flou', 'grain', 'style', 'format'];
 function lireReglages() { const r = {}; REGLAGES.forEach(id => r[id] = $(id).value); return { ...r, liquide: etat.liquide, voyage: etat.voyage, mesPoints: etat.mesPoints, duree: etat.duree }; }
 function appliquer(r) {
   REGLAGES.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
