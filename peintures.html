@@ -2918,7 +2918,7 @@
     mos.innerHTML='';
     visibles.forEach((o,i)=>{
       const b=document.createElement('button');
-      b.innerHTML=`<img src="images/peintures/vignettes/${o.fichier}" alt="${o.titre.replace(/\n/g," ")}" loading="lazy">`+(o.vendu?`<span class="pastille">${lang()==='en'?'Sold':'Vendue'}</span>`:'');
+      b.innerHTML=`<img src="images/peintures/vignettes/${o.fichier}" alt="${o.titre.replace(/\n/g," ")}" loading="lazy">`;
       b.onclick=()=>ouvrir(i); mos.appendChild(b);
     });
   }
@@ -2934,7 +2934,7 @@
     const ed=en?o.edition_en:o.edition_fr; const e=document.getElementById('fiche-edition'); e.textContent=ed||''; e.style.display=ed?'':'none';
     const original=!o.vendu&&!o.tirage_seul&&o.prix;
     const px=document.getElementById('fiche-prix');
-    px.textContent=o.vendu?(en?'Original sold':'Original vendu'):(original?(en?'Original · ':'Original · ')+o.prix:'');px.style.display=px.textContent?'':'none';
+    px.textContent=o.vendu?'':(original?(en?'Original · ':'Original · ')+o.prix:'');px.style.display=px.textContent?'':'none';
     const a=document.getElementById('fiche-achat');
     if(!original){a.style.display='none'}else{a.style.display='';a.textContent=en?'Acquire the original':'Acquérir l’original';
       a.href='mailto:eeteesart@gmail.com?subject='+encodeURIComponent((en?'Original — ':'Original — ')+o.titre.replace(/\n/g,' '))+'&body='+encodeURIComponent((en?'Hello, I am interested in the original ':'Bonjour, je suis intéressé·e par l’original ')+'« '+o.titre.replace(/\n/g,' ')+' » ('+o.prix+').');}
