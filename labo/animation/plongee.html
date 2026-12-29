@@ -452,7 +452,7 @@ function lireLiquides() {
   for (let i = 0; i < n; i++) { fond[i] = H[i] * (1 - 0.3 * liq[i]) - 0.12 * liq[i]; const b = bergeMin[i] > -8 ? -bergeMin[i] - 0.01 : lisse[i]; niv[i] = Math.min(1, Math.max(Math.min(lisse[i] - 0.015, b), fond[i] + 0.03)); }
   flouBoite(fond, N, N, 1);
   const surf = new Float32Array(n); for (let i = 0; i < n; i++) surf[i] = liq[i] > 0.5 ? Math.max(fond[i], niv[i]) : fond[i];
-  etat.fond = fond; etat.niveau = niv; etat.liq = liq; etat.haut = maxBoite(surf, N, N, 6);
+  etat.fond = fond; etat.niveau = niv; etat.liq = liq; etat.haut = flouBoite(maxBoite(surf, N, N, 18), N, N, 14); etat.nivLisse = flouBoite(Float32Array.from(niv), N, N, 24); etat.fondLisse = flouBoite(Float32Array.from(fond), N, N, 10); etat.liqLisse = flouBoite(Float32Array.from(liq), N, N, 16); etat.trajet = null;
   const img = new ImageData(N, N);
   for (let i = 0; i < n; i++) { img.data[i * 4] = fond[i] * 255; img.data[i * 4 + 1] = G[i] * 255; img.data[i * 4 + 2] = liq[i] * 255; img.data[i * 4 + 3] = niv[i] * 255; }
   // WebGL ne doit pas prémultiplier l'alpha (A = niveau)
@@ -472,6 +472,11 @@ function lireLiquides() {
     mi.data[o] = h * (1 - liq[i]) + G[i] * 120; mi.data[o + 1] = h * (1 - liq[i]) + liq[i] * 220; mi.data[o + 2] = h * (1 - liq[i]); mi.data[o + 3] = 255;
   }
   mx.putImageData(mi, 0, 0); $('carte-mini').src = m.toDataURL();
+}
+function lire(tab, x, y) {   // bilinéaire : la caméra glisse au lieu de sauter de pixel en pixel
+  const N = etat.N, u = Math.min(N - 1.001, Math.max(0, x / etat.asp * N - 0.5)), v = Math.min(N - 1.001, Math.max(0, (1 - y) * N - 0.5));
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, o = j * N + i;
+  return (tab[o] * (1 - fu) + tab[o + 1] * fu) * (1 - fv) + (tab[o + N] * (1 - fu) + tab[o + N + 1] * fu) * fv;
 }
 function echantillon(tab, x, y) {   // x, y : monde (x ∈ [0, asp], y ∈ [0, 1] vers le haut)
   const N = etat.N, u = Math.min(N - 1, Math.max(0, Math.floor(x / etat.asp * N))), v = Math.min(N - 1, Math.max(0, Math.floor((1 - y) * N)));
@@ -564,7 +569,7 @@ function camera(T) {
   // l'altitude varie en proportion (descente douce), le reste en courbe
   const la = x => Math.log(Math.max(1e-4, x));
   const alt = Math.exp(hermite(la(a.alt), la(b.alt), la(c.alt), la(d.alt), a.t === b.t ? b.t - 1 : a.t, b.t, c.t, d.t === c.t ? c.t + 1 : d.t, T));
-  return { x: H('x'), y: H('y'), alt, yaw: H('yaw'), pitch: b.pitch + (c.pitch - b.pitch) * lisse, sous: (b.sous || 0) + ((c.sous || 0) - (b.sous || 0)) * lisse };
+  return { x: H('x'), y: H('y'), alt, yaw: H('yaw'), pitch: Math.max(-90, Math.min(30, H('pitch'))), sous: (b.sous || 0) + ((c.sous || 0) - (b.sous || 0)) * lisse };
 }
 
 /* ------------------------------------------------------------ Rendu */
@@ -586,22 +591,53 @@ function cadrer() {
 }
 window.addEventListener('resize', cadrer);
 
+// le voyage est calculé d'avance, image par image, puis lissé comme un travelling sur rail
+function brut(c) {
+  const AMPv = AMP(), haut = lire(etat.haut, c.x, c.y) * AMPv, niv = lire(etat.nivLisse, c.x, c.y) * AMPv, fd = lire(etat.fondLisse, c.x, c.y) * AMPv;
+  const bain = Math.min(1, Math.max(0, (lire(etat.liqLisse, c.x, c.y) - 0.35) / 0.4));
+  return { haut, niv, fd, sous: (c.sous || 0) * bain, sol: fd + Math.max(0, niv - fd) * bain * (etat.liquide ? 1 : 0) };
+}
+function lisser(a, r, max) {
+  const n = a.length, o = new Float32Array(n);
+  let b = a;
+  if (max) { b = new Float32Array(n); for (let i = 0; i < n; i++) { let m = -1e9; for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) m = Math.max(m, a[k]); b[i] = m; } }
+  for (let i = 0; i < n; i++) { let s = 0, w = 0; for (let k = -2 * r; k <= 2 * r; k++) { const j = Math.min(n - 1, Math.max(0, i + k)), g = Math.exp(-k * k / (2 * r * r / 1.0)); s += b[j] * g; w += g; } o[i] = s / w; }
+  return o;
+}
+function preparerTrajet() {
+  const D = etat.duree, n = Math.ceil(D * 30) + 1, ch = ['haut', 'niv', 'fd', 'sous', 'sol'], v = {};
+  ch.forEach(k => v[k] = new Float32Array(n));
+  for (let i = 0; i < n; i++) { const r = brut(camera(i / 30)); ch.forEach(k => v[k][i] = r[k]); }
+  etat.trajet = { n, haut: lisser(v.haut, 14, true), niv: lisser(v.niv, 18), fd: lisser(v.fd, 14, true), sous: lisser(v.sous, 8), sol: lisser(v.sol, 20), amp: AMP(), voyage: etat.voyage, D };
+}
+function surTrajet(T) {
+  const t = etat.trajet; if (!t || t.voyage !== etat.voyage || t.D !== etat.duree || t.amp !== AMP()) { preparerTrajet(); return surTrajet(T); }
+  const u = Math.min(t.n - 1.0001, Math.max(0, T * 30)), i = Math.floor(u), f = u - i, L = k => t[k][i] * (1 - f) + t[k][i + 1] * f;
+  return { haut: L('haut'), niv: L('niv'), fd: L('fd'), sous: L('sous'), sol: L('sol') };
+}
+let libreLisse = null;
 function dessiner(T) {
   if (!etat.fond) return;
   const AMPv = AMP();
   let c = etat.libre && etat.cam ? etat.cam : camera(T);
   const x = c.x, y = c.y;
   // hauteur : au-dessus du relief le plus haut alentour ; sous la surface d'un bain si l'on plonge
-  const haut = echantillon(etat.haut, x, y) * AMPv, niv = echantillon(etat.niveau, x, y) * AMPv, fd = echantillon(etat.fond, x, y) * AMPv;
-  const dansBain = echantillon(etat.liq, x, y) > 0.5;
+  let m;
+  if (etat.libre && etat.cam) {   // à la main : on amortit d'image en image
+    const r = brut(c); if (!libreLisse) libreLisse = r;
+    for (const k in r) libreLisse[k] += (r[k] - libreLisse[k]) * 0.12;
+    m = libreLisse;
+  } else { m = surTrajet(T); libreLisse = null; }
+  const { haut, niv, fd } = m, sous = m.sous;
   const zDessus = haut + Math.max(c.alt, 0.0012), zDessous = Math.max(fd + 0.0006, niv - Math.max(0.0012, (niv - fd) * 0.45));
-  const sous = dansBain ? c.sous : 0, z = zDessus + (zDessous - zDessus) * sous;
+  const z = zDessus + (zDessous - zDessus) * sous, dansBain = sous > 0.5;
   const p = c.pitch * Math.PI / 180, yw = c.yaw;
   const F = [Math.cos(p) * Math.cos(yw), Math.cos(p) * Math.sin(yw), Math.sin(p)];
   const R = [Math.sin(yw), -Math.cos(yw), 0];
   const Uc = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]];
   // mise au point : là où le regard touche la matière
-  const tSol = Math.max(0.002, (z - (dansBain && sous < 0.5 ? niv : fd)) / Math.max(0.12, -F[2]));
+  const dessous = z < niv && sous > 0.05;   // la caméra est réellement sous la surface
+  const tSol = Math.max(0.002, (z - (dessous ? fd : m.sol)) / Math.max(0.12, -F[2]));
   const focus = Math.min(4, tSol);
   // lumière : elle tourne lentement autour de l'œuvre
   const az = 2.3 + T * 0.12 * val('tourne') / 100 * 2, el = 0.62;
@@ -612,7 +648,7 @@ function dessiner(T) {
   gl.uniform3f(U.uL, Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el));
   gl.uniform1f(U.uInt, val('intensite') / 100); gl.uniform1f(U.uBrill, val('brillance') / 100 * 1.4); gl.uniform1f(U.uOnde, val('ondes') / 100 * 2);
   gl.uniform1f(U.uFocus, focus); gl.uniform1f(U.uFlou, val('flou') / 100); gl.uniform1f(U.uDetail, val('detail') / 100); gl.uniform1f(U.uGrain, val('grain') / 100);
-  gl.uniform1f(U.uEau, etat.liquide ? 1 : 0); gl.uniform1f(U.uSous, sous > 0.5 && dansBain ? niv : -1);
+  gl.uniform1f(U.uEau, etat.liquide ? 1 : 0); gl.uniform1f(U.uSous, dessous ? niv : -1);
   gl.uniform3fv(U.uLiq, etat.teinteLiq || [0.3, 0.4, 0.15]); gl.uniform3fv(U.uBrume, etat.brume || [0.3, 0.28, 0.24]);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texCarte);
