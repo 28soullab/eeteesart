@@ -650,6 +650,27 @@ function voyageAuto() {
   const ptv = pt; const ptd = (f, p, alt, pitch, extra = {}) => ptv(f0 + f * (1 - f0), p, alt, pitch, f === 0 && st === 'vie' ? { ...extra, arret: 1 } : extra);
   if (st === 'fixe') {
     pt(0, centre, vueEnsemble, -90); pt(1, centre, vueEnsemble, -90);
+  } else if (st === 'vie' && B.length) {
+    // un seul chemin, presque droit, de la vue d'ensemble jusqu'au bain : on flotte, sans demi-tour
+    const fin = B[0], r = Math.sqrt(fin.aire / Math.PI), L = Math.hypot(fin.x - centre.x, fin.y - centre.y) || 1e-3;
+    const dir = { x: (fin.x - centre.x) / L, y: (fin.y - centre.y) / L };
+    let W = null, mieux = 1e9;   // un relief à survoler, posé sur le chemin
+    for (const p of R) {
+      const s = ((p.x - centre.x) * dir.x + (p.y - centre.y) * dir.y) / L, e = Math.abs((p.x - centre.x) * dir.y - (p.y - centre.y) * dir.x);
+      if (s > 0.3 && s < 0.75 && e < mieux) { mieux = e; W = p; }
+    }
+    if (!W || mieux > 0.12) W = { x: centre.x + dir.x * L * 0.55, y: centre.y + dir.y * L * 0.55 };
+    const bord = { x: fin.x + (W.x - fin.x) * 0.4, y: fin.y + (W.y - fin.y) * 0.4 };
+    const d = Math.hypot(fin.x - bord.x, fin.y - bord.y) || 1, u = { x: (fin.x - bord.x) / d, y: (fin.y - bord.y) / d };
+    const mi = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
+    const P = [
+      [centre, vueEnsemble, -90], [mi(centre, W, 0.45), vueEnsemble * 0.36, -80], [W, 0.055, -58],
+      [mi(W, bord, 0.5), 0.02, -40], [bord, 0.008, -28], [fin, 0.0026, -20],
+      [{ x: fin.x + u.x * r * 0.3, y: fin.y + u.y * r * 0.3 }, 0.0014, -14], [{ x: fin.x + u.x * r * 0.75, y: fin.y + u.y * r * 0.75 }, 0.001, -10]];
+    // des tronçons au rythme régulier : on descend lentement, puis on plane
+    const F = [0, 0.13, 0.3, 0.44, 0.57, 0.71, 0.85, 1.0];
+    P.forEach(([p, h, pi], i) => ptd(F[i], p, h, pi));
+    etat.capVie = cap(centre, fin);
   } else if (st === 'survol') {
     pt(0, centre, vueEnsemble, -90);
     R.slice(0, 4).forEach((p, i) => pt(0.25 + i * 0.22, p, 0.32 - i * 0.07, -88 + i * 6));
@@ -687,6 +708,13 @@ function voyageAuto() {
   for (let i = 0; i <= j0; i++) k[i].yaw = Math.PI / 2;   // vue d'ensemble : l'œuvre droite, qui remplit le cadre
   if (k[j0 + 1]) k[j0 + 1].yaw = Math.PI / 2 + 0.35 * Math.sign(Math.sin(k[j0 + 2] ? k[j0 + 2].yaw - Math.PI / 2 : 0) || 1);
   if (st === 'fixe') k.forEach(q => q.yaw = Math.PI / 2);
+  if (st === 'vie' && B.length) {   // le regard tourne une seule fois, lentement, vers le bain, puis suit le chemin
+    let c = etat.capVie; while (c - Math.PI / 2 > Math.PI) c -= 2 * Math.PI; while (c - Math.PI / 2 < -Math.PI) c += 2 * Math.PI;
+    k.forEach((q, i) => { if (i <= j0) q.yaw = Math.PI / 2; });
+    if (k[j0 + 1]) k[j0 + 1].yaw = Math.PI / 2 + (c - Math.PI / 2) * 0.35;
+    if (k[j0 + 2]) k[j0 + 2].yaw = Math.PI / 2 + (c - Math.PI / 2) * 0.75;
+    for (let i = j0 + 3; i < k.length; i++) { let y = k[i].yaw; while (y - c > Math.PI) y -= 2 * Math.PI; while (y - c < -Math.PI) y += 2 * Math.PI; k[i].yaw = c + Math.max(-0.5, Math.min(0.5, y - c)); }
+  }
   for (let i = 1; i < k.length; i++) { while (k[i].yaw - k[i - 1].yaw > Math.PI) k[i].yaw -= 2 * Math.PI; while (k[i].yaw - k[i - 1].yaw < -Math.PI) k[i].yaw += 2 * Math.PI; }
   etat.voyage = k; etat.mesPoints = false; majPoints();
 }
@@ -759,6 +787,10 @@ function dessiner(T) {
   if (!etat.fond) return;
   const AMPv = AMP();
   let c = etat.libre && etat.cam ? etat.cam : camera(T);
+  if (!etat.libre && $('style').value === 'vie' && T > (etat.jonction || 0)) {   // on flotte : une respiration lente
+    const m = Math.min(1, (T - etat.jonction) / 4);
+    c = { ...c, alt: c.alt * (1 + 0.05 * m * Math.sin(T * 0.55)), yaw: c.yaw + 0.012 * m * Math.sin(T * 0.31) };
+  }
   const x = c.x, y = c.y;
   // hauteur : au-dessus du relief le plus haut alentour ; sous la surface d'un bain si l'on plonge
   let m;
