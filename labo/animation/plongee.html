@@ -656,7 +656,7 @@ function reliefs(rnd, nb) {   // des endroits où le relief est riche, éloigné
 function cap(a, b) { return Math.atan2(b.y - a.y, b.x - a.x); }
 function voyageAuto() {
   const rnd = aleatoire(etat.graine), D = etat.duree, st = $('style').value, A = etat.asp;
-  const fa = dimensions(), vueEnsemble = Math.min(0.5, A / (2 * fa)) / Math.tan(26 * Math.PI / 180) * 0.97;
+  const fa = dimensions(), vueEnsemble = Math.min(0.5, A / (2 * fa)) / Math.tan(26 * Math.PI / 180) * 0.995;
   const centre = { x: A / 2, y: 0.5 }, R = reliefs(rnd, 5), B = bains();
   const k = [];
   const pt = (f, p, alt, pitch, extra = {}) => k.push({ t: f * D, x: p.x, y: p.y, alt, pitch, ...extra });
@@ -868,7 +868,7 @@ function dessiner(T) {
   const AMPv = AMP();
   let c = etat.libre && etat.cam ? etat.cam : camera(T);
   if (!etat.libre && $('style').value === 'vie' && T > (etat.jonction || 0)) {   // on flotte : une respiration lente
-    const m = Math.min(1, (T - etat.jonction) / 4);
+    const m = Math.min(1, (T - etat.jonction) / 4) * Math.min(1, Math.max(0, (0.5 - c.alt) / 0.4));   // pas en vue d'ensemble : l'œuvre reste bord à bord
     c = { ...c, alt: c.alt * (1 + 0.05 * m * Math.sin(T * 0.55)), yaw: c.yaw + 0.012 * m * Math.sin(T * 0.31) };
   }
   const x = c.x, y = c.y;
@@ -904,8 +904,9 @@ function dessiner(T) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texCarte);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texFlux);
-  const st = $('style').value, vueE = Math.min(0.5, etat.asp / (2 * dimensions())) / Math.tan(26 * Math.PI / 180) * 0.97;
+  const st = $('style').value, vueE = Math.min(0.5, etat.asp / (2 * dimensions())) / Math.tan(26 * Math.PI / 180) * 0.995;
   let fixe = st === 'fixe' ? 1 : st === 'vie' ? 1 - Math.min(1, Math.max(0, (T - (etat.jonction || 0)) / (etat.duree * 0.08))) : 0;
+  if (st === 'vie') fixe = Math.max(fixe, Math.min(1, Math.max(0, (c.alt / vueE - 0.6) / 0.35)));   // de retour en vue d'ensemble : la lumière du début
   if (etat.libre) fixe = 0;
   gl.uniform1f(U.uVie, val('vie') / 100); gl.uniform1f(U.uFixe, fixe * fixe * (3 - 2 * fixe));
   const fdu = $('fondu').checked && !etat.libre ? Math.min(1, Math.max(0, (T - etat.duree * 0.9) / (etat.duree * 0.07))) : 0;
@@ -992,7 +993,7 @@ function traceDessin(pts) {
   pts.forEach((q, i) => i ? g.lineTo(q.fx * traceCv.width, q.fy * traceCv.height) : g.moveTo(q.fx * traceCv.width, q.fy * traceCv.height)); g.stroke();
 }
 function cadreVersMonde(fx, fy) {   // un point de la vue d'ensemble (fractions du cadre) vers la matière
-  const A = dimensions(), vueE = Math.min(0.5, etat.asp / (2 * A)) / Math.tan(26 * Math.PI / 180) * 0.97, t = Math.tan(26 * Math.PI / 180);
+  const A = dimensions(), vueE = Math.min(0.5, etat.asp / (2 * A)) / Math.tan(26 * Math.PI / 180) * 0.995, t = Math.tan(26 * Math.PI / 180);
   return { x: etat.asp / 2 + vueE * t * A * (2 * fx - 1), y: 0.5 + vueE * t * (1 - 2 * fy) };
 }
 window.tracerMonde = pts => { etat.trace = pts.map(q => ({ x: q[0], y: q[1] })); voyageAuto(); };
