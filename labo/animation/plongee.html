@@ -108,6 +108,10 @@
     <button id="b-libre">Prendre la main</button>
     <button id="b-poser">Poser ce point de vue</button>
     <button id="b-effacer">Effacer mes points</button>
+    <select id="finTrace" title="Ce que fait la caméra au bout de ton trait">
+      <option value="remonter">au bout du trait : remonter vers l'œuvre</option>
+      <option value="plonger">au bout du trait : plonger</option>
+    </select>
     <button id="b-tracer" title="Dessine du doigt, sur la vue d'ensemble, le chemin du survol : la caméra le suit et plonge là où il finit">Tracer le chemin</button>
     <span id="nb-points" class="aide"></span>
   </div>
@@ -318,6 +322,16 @@ vec3 eclaire(vec3 p, vec3 rd, float t, float fp, float bias, float sous) {
   float encre = smoothstep(0.24, 0.07, lum(a));
   float eclat = pow(vn(p.xy * 700.0 + uT * vec2(0.5, -0.35)) * vn(p.xy * 1300.0 - uT * vec2(0.3, 0.45)), 3.0);
   g += encre * eclat * 3.5 * uVie;
+  // les mouchetures bleutées : elles scintillent et respirent, comme une eau sous la lumière
+  float bleu = clamp((a.b - a.r) * 4.0 + (a.b - a.g) * 3.0, 0.0, 1.0) * smoothstep(0.6, 0.35, lum(a));
+  if (bleu > 0.0) {
+    vec2 fa2, fb2; float fw2; flot(UV(p.xy), fa2, fb2, fw2);
+    vec2 qb = mix(fa2, fb2, fw2) * 900.0;
+    float sc = pow(vn(qb + uT * vec2(0.9, -0.6)) * vn(qb * 1.7 - uT * vec2(0.5, 0.8)), 2.0);
+    float respire = 0.5 + 0.5 * sin(uT * 1.3 + vn(p.xy * 60.0) * 6.2832);
+    col *= 1.0 + bleu * uVie * (0.35 * respire + 2.2 * sc) * vec3(0.7, 0.95, 1.25);
+    g += bleu * sc * 2.5 * uVie;
+  }
   float fr = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
   col += g * (pow(ndh, 260.0) * 3.2 + pow(ndh, 40.0) * 0.12) * vec3(1.0, 0.96, 0.88) * uInt * mix(0.3, 1.0, pres);
   col = mix(col, atelier(reflect(rd, N)), fr * g * 0.5);
@@ -735,7 +749,11 @@ function voyageTrace(k, D, f0, j0, centre, vueEnsemble) {
   for (let i = 0, j = 0; i <= M; i++) { const l = i / M * Ltot; while (j < p.length - 2 && lg[j + 1] < l) j++; const f = (l - lg[j]) / Math.max(1e-9, lg[j + 1] - lg[j]); S.push({ x: p[j].x + (p[j + 1].x - p[j].x) * f, y: p[j].y + (p[j + 1].y - p[j].y) * f, s: i / M }); }
   // on survole d'abord à hauteur d'oiseau, en descendant à peine ; la plongée vient au dernier cinquième du trait
   const la = Math.log, ex = Math.exp, lis = x => x * x * (3 - 2 * x);
+  const remonte = $('finTrace').value === 'remonter';
   S.forEach(q => {
+    if (remonte) {   // on plane assez haut pour voir la matière vivre, avec une lente houle d'altitude
+      q.alt = 0.12 * (1 - 0.3 * q.s) * (1 + 0.12 * Math.sin(q.s * Math.PI * 3)); q.pitch = -70 + 6 * Math.sin(q.s * Math.PI); return;
+    }
     const u = Math.min(1, q.s / 0.78), v = lis(Math.max(0, (q.s - 0.72) / 0.28));
     q.alt = ex(la(0.2) + (la(0.075) - la(0.2)) * u) * ex((la(0.004) - la(0.075)) * v);
     q.pitch = -78 + 16 * u - 2 * v;
@@ -747,13 +765,14 @@ function voyageTrace(k, D, f0, j0, centre, vueEnsemble) {
     tc.push(tc[i - 1] + Math.hypot(b.x - a.x, b.y - a.y) / vue + Math.abs(Math.log(a.alt / b.alt)) * 0.6);
   }
   // le survol garde les deux tiers du temps, la plongée le dernier tiers : chacun à son rythme régulier
-  const iP = Math.round(M * 0.72), part = 0.66;
-  for (let i = 0; i <= M; i++) tc[i] = i <= iP ? tc[i] / tc[iP] * part : part + (tc[i] - tc[iP]) / (tc[M] - tc[iP]) * (1 - part);
-  const debut = f0 + 0.15 * (1 - f0), T0 = debut * D, T1 = D, tt = tc[M];
+  if (!remonte) { const iP = Math.round(M * 0.72), part = 0.66;
+    for (let i = 0; i <= M; i++) tc[i] = i <= iP ? tc[i] / tc[iP] * part : part + (tc[i] - tc[iP]) / (tc[M] - tc[iP]) * (1 - part); }
+  const debut = f0 + 0.15 * (1 - f0), T0 = debut * D, T1 = remonte ? (f0 + 0.74 * (1 - f0)) * D : D, tt = tc[M];
   // tangente lissée, pour le regard
   const capEn = i => {   // le regard anticipe la courbe et ignore les tremblements de la main
     let cx = 0, cy = 0;
-    for (let j = -40; j <= 40; j++) { const a = S[Math.max(0, Math.min(M, i + j + 6))], b = S[Math.max(0, Math.min(M, i + j + 7))], w = Math.exp(-j * j / 500); cx += (b.x - a.x) * w; cy += (b.y - a.y) * w; }
+    const R = remonte ? 70 : 40, s2 = remonte ? 1400 : 500;
+    for (let j = -R; j <= R; j++) { const a = S[Math.max(0, Math.min(M, i + j + 6))], b = S[Math.max(0, Math.min(M, i + j + 7))], w = Math.exp(-j * j / s2); cx += (b.x - a.x) * w; cy += (b.y - a.y) * w; }
     return Math.atan2(cy, cx);
   };
   const push = (t, q, alt, pitch, yaw, extra = {}) => k.push({ t, x: q.x, y: q.y, alt, pitch, yaw, ...extra });
@@ -769,6 +788,14 @@ function voyageTrace(k, D, f0, j0, centre, vueEnsemble) {
     push(T0 + (T1 - T0) * n / K, q, a.alt + (b.alt - a.alt) * f, a.pitch + (b.pitch - a.pitch) * f, yaw);
   }
   for (let i = 1; i < k.length; i++) { while (k[i].yaw - k[i - 1].yaw > Math.PI) k[i].yaw -= 2 * Math.PI; while (k[i].yaw - k[i - 1].yaw < -Math.PI) k[i].yaw += 2 * Math.PI; }
+  if (remonte) {   // la remontée : toujours braqué vers la matière, l'œuvre se redresse et revient entière
+    const z = k[k.length - 1], T2 = (f0 + 0.96 * (1 - f0)) * D;
+    let cible = Math.PI / 2; while (cible - z.yaw > Math.PI) cible -= 2 * Math.PI; while (cible - z.yaw < -Math.PI) cible += 2 * Math.PI;
+    const m = (a, b, f) => a + (b - a) * f;
+    push(m(T1, T2, 0.45), { x: m(z.x, centre.x, 0.45), y: m(z.y, centre.y, 0.45) }, 0.32, -84, m(z.yaw, cible, 0.5));
+    push(T2, centre, vueEnsemble, -90, cible, { arret: 1 });
+    push(D, centre, vueEnsemble, -90, cible, { arret: 1 });
+  }
   etat.voyage = k; etat.mesPoints = false; majPoints();
 }
 function hermite(p0, p1, p2, p3, t0, t1, t2, t3, t) {   // Catmull-Rom non uniforme (en temps)
@@ -923,7 +950,8 @@ $('b-lecture').onclick = () => { etat.lecture = !etat.lecture; $('b-lecture').te
 $('position').oninput = () => { etat.t = val('position') / 1000 * etat.duree; etat.t0 = performance.now() / 1000 - etat.t; };
 $('duree').onchange = () => { const d = Math.max(6, Math.min(240, val('duree'))), k = d / etat.duree; etat.voyage.forEach(p => p.t *= k); if (etat.jonction) etat.jonction *= k; etat.duree = d; etat.t *= k; };
 $('b-voyage').onclick = () => { etat.graine++; etat.trace = null; voyageAuto(); etat.libre = false; $('b-libre').classList.remove('on'); etat.t0 = performance.now() / 1000; etat.t = 0; message('Nouveau chemin.'); };
-$('style').onchange = () => { if ($('style').value === 'vie') { $('fondu').checked = true; if (etat.duree < 40) { $('duree').value = 60; etat.duree = 60; } } voyageAuto(); etat.libre = false; $('b-libre').classList.remove('on'); etat.t0 = performance.now() / 1000; etat.t = 0; };
+$('finTrace').onchange = () => { if (etat.trace) voyageAuto(); };
+$('style').onchange = () => { if ($('style').value === 'vie') { $('fondu').checked = !etat.trace || $('finTrace').value !== 'remonter'; if (etat.duree < 40) { $('duree').value = 60; etat.duree = 60; } } voyageAuto(); etat.libre = false; $('b-libre').classList.remove('on'); etat.t0 = performance.now() / 1000; etat.t = 0; };
 ['relief', 'tolerance'].forEach(id => $(id).onchange = () => { if (etat.img) { if (id === 'tolerance') lireLiquides(); } });
 $('b-liquide').onclick = () => { etat.choixLiquide = !etat.choixLiquide; $('b-liquide').classList.toggle('on', etat.choixLiquide); document.body.classList.toggle('choix-liquide', etat.choixLiquide);
   if (etat.choixLiquide) { etat.libre = false; etat.lecture = false; $('b-lecture').textContent = '▶'; etat.t = 0; message('Touche, dans la vue d\'ensemble, la couleur du liquide.'); } };
@@ -967,6 +995,7 @@ function cadreVersMonde(fx, fy) {   // un point de la vue d'ensemble (fractions 
   const A = dimensions(), vueE = Math.min(0.5, etat.asp / (2 * A)) / Math.tan(26 * Math.PI / 180) * 0.97, t = Math.tan(26 * Math.PI / 180);
   return { x: etat.asp / 2 + vueE * t * A * (2 * fx - 1), y: 0.5 + vueE * t * (1 - 2 * fy) };
 }
+window.tracerMonde = pts => { etat.trace = pts.map(q => ({ x: q[0], y: q[1] })); voyageAuto(); };
 window.tracerDepuisCadre = pts => { etat.trace = pts.map(q => cadreVersMonde(q[0], q[1])); voyageAuto(); };
 $('b-tracer').onclick = () => {
   etat.tracer = !etat.tracer; $('b-tracer').classList.toggle('on', etat.tracer);
