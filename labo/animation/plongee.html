@@ -68,6 +68,7 @@
 <div id="scene">
   <div id="cadre">
     <canvas id="gl"></canvas>
+    <canvas id="trace" style="pointer-events:none"></canvas>
     <img id="carte-mini" alt="">
     <div id="attente">Lecture de la matière…</div>
   </div>
@@ -107,6 +108,7 @@
     <button id="b-libre">Prendre la main</button>
     <button id="b-poser">Poser ce point de vue</button>
     <button id="b-effacer">Effacer mes points</button>
+    <button id="b-tracer" title="Dessine du doigt, sur la vue d'ensemble, le chemin du survol : la caméra le suit et plonge là où il finit">Tracer le chemin</button>
     <span id="nb-points" class="aide"></span>
   </div>
   <div class="rang">
@@ -648,6 +650,7 @@ function voyageAuto() {
   const f0 = st === 'vie' ? 0.5 : 0, j0 = st === 'vie' ? 1 : 0;
   if (st === 'vie') { etat.jonction = f0 * D; pt(0, centre, vueEnsemble, -90, { arret: 1 }); }
   const ptv = pt; const ptd = (f, p, alt, pitch, extra = {}) => ptv(f0 + f * (1 - f0), p, alt, pitch, f === 0 && st === 'vie' ? { ...extra, arret: 1 } : extra);
+  if (etat.trace && etat.trace.length > 3 && st !== 'fixe' && st !== 'survol') { voyageTrace(k, D, f0, j0, centre, vueEnsemble); return; }
   if (st === 'fixe') {
     pt(0, centre, vueEnsemble, -90); pt(1, centre, vueEnsemble, -90);
   } else if (st === 'vie' && B.length) {
@@ -714,6 +717,56 @@ function voyageAuto() {
     if (k[j0 + 1]) k[j0 + 1].yaw = Math.PI / 2 + (c - Math.PI / 2) * 0.35;
     if (k[j0 + 2]) k[j0 + 2].yaw = Math.PI / 2 + (c - Math.PI / 2) * 0.75;
     for (let i = j0 + 3; i < k.length; i++) { let y = k[i].yaw; while (y - c > Math.PI) y -= 2 * Math.PI; while (y - c < -Math.PI) y += 2 * Math.PI; k[i].yaw = c + Math.max(-0.5, Math.min(0.5, y - c)); }
+  }
+  for (let i = 1; i < k.length; i++) { while (k[i].yaw - k[i - 1].yaw > Math.PI) k[i].yaw -= 2 * Math.PI; while (k[i].yaw - k[i - 1].yaw < -Math.PI) k[i].yaw += 2 * Math.PI; }
+  etat.voyage = k; etat.mesPoints = false; majPoints();
+}
+// le chemin dessiné à la main : la caméra descend vers son début, puis le suit en flottant, à vitesse perçue constante,
+// et plonge là où il finit
+function voyageTrace(k, D, f0, j0, centre, vueEnsemble) {
+  let p = etat.trace.map(q => ({ x: q.x, y: q.y }));
+  for (let it = 0; it < 3; it++) {   // adoucir le trait de la main
+    const o = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1]; o.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 }); }
+    o.push(p[p.length - 1]); p = o;
+  }
+  const lg = [0]; for (let i = 1; i < p.length; i++) lg.push(lg[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y));
+  const Ltot = lg[lg.length - 1] || 1e-3, M = 240, S = [];
+  for (let i = 0, j = 0; i <= M; i++) { const l = i / M * Ltot; while (j < p.length - 2 && lg[j + 1] < l) j++; const f = (l - lg[j]) / Math.max(1e-9, lg[j + 1] - lg[j]); S.push({ x: p[j].x + (p[j + 1].x - p[j].x) * f, y: p[j].y + (p[j + 1].y - p[j].y) * f, s: i / M }); }
+  // on survole d'abord à hauteur d'oiseau, en descendant à peine ; la plongée vient au dernier cinquième du trait
+  const la = Math.log, ex = Math.exp, lis = x => x * x * (3 - 2 * x);
+  S.forEach(q => {
+    const u = Math.min(1, q.s / 0.78), v = lis(Math.max(0, (q.s - 0.72) / 0.28));
+    q.alt = ex(la(0.2) + (la(0.075) - la(0.2)) * u) * ex((la(0.004) - la(0.075)) * v);
+    q.pitch = -78 + 16 * u - 2 * v;
+  });
+  // le temps suit ce que l'œil perçoit : le sol qui défile à l'échelle de la distance du regard, et la descente
+  const tc = [0];
+  for (let i = 1; i <= M; i++) {
+    const a = S[i - 1], b = S[i], vue = Math.sqrt(a.alt * b.alt) / Math.max(0.4, Math.sin(Math.abs((a.pitch + b.pitch) / 2) * Math.PI / 180));
+    tc.push(tc[i - 1] + Math.hypot(b.x - a.x, b.y - a.y) / vue + Math.abs(Math.log(a.alt / b.alt)) * 0.6);
+  }
+  // le survol garde les deux tiers du temps, la plongée le dernier tiers : chacun à son rythme régulier
+  const iP = Math.round(M * 0.72), part = 0.66;
+  for (let i = 0; i <= M; i++) tc[i] = i <= iP ? tc[i] / tc[iP] * part : part + (tc[i] - tc[iP]) / (tc[M] - tc[iP]) * (1 - part);
+  const debut = f0 + 0.15 * (1 - f0), T0 = debut * D, T1 = D, tt = tc[M];
+  // tangente lissée, pour le regard
+  const capEn = i => {   // le regard anticipe la courbe et ignore les tremblements de la main
+    let cx = 0, cy = 0;
+    for (let j = -40; j <= 40; j++) { const a = S[Math.max(0, Math.min(M, i + j + 6))], b = S[Math.max(0, Math.min(M, i + j + 7))], w = Math.exp(-j * j / 500); cx += (b.x - a.x) * w; cy += (b.y - a.y) * w; }
+    return Math.atan2(cy, cx);
+  };
+  const push = (t, q, alt, pitch, yaw, extra = {}) => k.push({ t, x: q.x, y: q.y, alt, pitch, yaw, ...extra });
+  if (f0 > 0) { etat.jonction = f0 * D; push(0, centre, vueEnsemble, -90, Math.PI / 2, { arret: 1 }); }
+  push(f0 * D, centre, vueEnsemble, -90, Math.PI / 2, f0 > 0 ? { arret: 1 } : {});
+  const K = 16;
+  for (let n = 0; n <= K; n++) {
+    const cible = n / K * tt; let i = 0; while (i < M && tc[i + 1] < cible) i++;
+    const f = (cible - tc[i]) / Math.max(1e-9, (tc[i + 1] ?? tc[i]) - tc[i]), a = S[i], b = S[Math.min(M, i + 1)];
+    const q = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    let yaw = capEn(i);
+    if (n === 0) yaw = Math.PI / 2 + Math.atan2(Math.sin(yaw - Math.PI / 2), Math.cos(yaw - Math.PI / 2)) * 0.85;   // l'image tourne doucement en descendant
+    push(T0 + (T1 - T0) * n / K, q, a.alt + (b.alt - a.alt) * f, a.pitch + (b.pitch - a.pitch) * f, yaw);
   }
   for (let i = 1; i < k.length; i++) { while (k[i].yaw - k[i - 1].yaw > Math.PI) k[i].yaw -= 2 * Math.PI; while (k[i].yaw - k[i - 1].yaw < -Math.PI) k[i].yaw += 2 * Math.PI; }
   etat.voyage = k; etat.mesPoints = false; majPoints();
@@ -869,8 +922,8 @@ $('fichier').onchange = async () => { const f = $('fichier').files[0]; $('fichie
 $('b-lecture').onclick = () => { etat.lecture = !etat.lecture; $('b-lecture').textContent = etat.lecture ? '⏸' : '▶'; if (etat.lecture) etat.t0 = performance.now() / 1000 - etat.t; };
 $('position').oninput = () => { etat.t = val('position') / 1000 * etat.duree; etat.t0 = performance.now() / 1000 - etat.t; };
 $('duree').onchange = () => { const d = Math.max(6, Math.min(240, val('duree'))), k = d / etat.duree; etat.voyage.forEach(p => p.t *= k); if (etat.jonction) etat.jonction *= k; etat.duree = d; etat.t *= k; };
-$('b-voyage').onclick = () => { etat.graine++; voyageAuto(); etat.libre = false; $('b-libre').classList.remove('on'); etat.t0 = performance.now() / 1000; etat.t = 0; message('Nouveau chemin.'); };
-$('style').onchange = () => { if ($('style').value === 'vie') { $('fondu').checked = true; if (etat.duree < 40) { $('duree').value = 60; etat.duree = 60; } } $('b-voyage').onclick(); };
+$('b-voyage').onclick = () => { etat.graine++; etat.trace = null; voyageAuto(); etat.libre = false; $('b-libre').classList.remove('on'); etat.t0 = performance.now() / 1000; etat.t = 0; message('Nouveau chemin.'); };
+$('style').onchange = () => { if ($('style').value === 'vie') { $('fondu').checked = true; if (etat.duree < 40) { $('duree').value = 60; etat.duree = 60; } } voyageAuto(); etat.libre = false; $('b-libre').classList.remove('on'); etat.t0 = performance.now() / 1000; etat.t = 0; };
 ['relief', 'tolerance'].forEach(id => $(id).onchange = () => { if (etat.img) { if (id === 'tolerance') lireLiquides(); } });
 $('b-liquide').onclick = () => { etat.choixLiquide = !etat.choixLiquide; $('b-liquide').classList.toggle('on', etat.choixLiquide); document.body.classList.toggle('choix-liquide', etat.choixLiquide);
   if (etat.choixLiquide) { etat.libre = false; etat.lecture = false; $('b-lecture').textContent = '▶'; etat.t = 0; message('Touche, dans la vue d\'ensemble, la couleur du liquide.'); } };
@@ -889,7 +942,7 @@ $('b-poser').onclick = () => {
   if (etat.voyage.length > 1) { const d = etat.voyage[etat.voyage.length - 1].t; if (d > etat.duree) { etat.duree = Math.ceil(d); $('duree').value = etat.duree; } }
   etat.t = Math.min(etat.duree, t + 3); majPoints(); message('Point de vue posé à ' + t.toFixed(1).replace('.', ',') + ' s. Déplace-toi et pose le suivant.');
 };
-$('b-effacer').onclick = () => { voyageAuto(); message('Voyage automatique rétabli.'); };
+$('b-effacer').onclick = () => { etat.trace = null; voyageAuto(); message('Voyage automatique rétabli.'); };
 $('format').onchange = cadrer; $('fluidite').onchange = cadrer;
 
 // toucher : choisir un liquide, ou piloter la caméra
@@ -901,7 +954,28 @@ function versMonde(e) {   // seulement en vue d'ensemble (au début du voyage) :
   const yw = c.yaw, Fh = [Math.cos(yw), Math.sin(yw)], Rh = [Math.sin(yw), -Math.cos(yw)];
   return { x: c.x + Rh[0] * nx * k * r.width / r.height + Fh[0] * ny * k, y: c.y + Rh[1] * nx * k * r.width / r.height + Fh[1] * ny * k };
 }
+// tracer le chemin : on dessine sur la vue d'ensemble
+const traceCv = $('trace'); let traceMain = null;
+function traceDessin(pts) {
+  const r = glCanvas.getBoundingClientRect(); traceCv.width = r.width * 2; traceCv.height = r.height * 2;
+  const g = traceCv.getContext('2d'); g.clearRect(0, 0, traceCv.width, traceCv.height);
+  if (!pts || pts.length < 2) return;
+  g.strokeStyle = 'rgba(255,90,60,.9)'; g.lineWidth = 5; g.lineJoin = g.lineCap = 'round'; g.beginPath();
+  pts.forEach((q, i) => i ? g.lineTo(q.fx * traceCv.width, q.fy * traceCv.height) : g.moveTo(q.fx * traceCv.width, q.fy * traceCv.height)); g.stroke();
+}
+function cadreVersMonde(fx, fy) {   // un point de la vue d'ensemble (fractions du cadre) vers la matière
+  const A = dimensions(), vueE = Math.min(0.5, etat.asp / (2 * A)) / Math.tan(26 * Math.PI / 180) * 0.97, t = Math.tan(26 * Math.PI / 180);
+  return { x: etat.asp / 2 + vueE * t * A * (2 * fx - 1), y: 0.5 + vueE * t * (1 - 2 * fy) };
+}
+window.tracerDepuisCadre = pts => { etat.trace = pts.map(q => cadreVersMonde(q[0], q[1])); voyageAuto(); };
+$('b-tracer').onclick = () => {
+  etat.tracer = !etat.tracer; $('b-tracer').classList.toggle('on', etat.tracer);
+  if (etat.tracer) { etat.libre = false; $('b-libre').classList.remove('on'); etat.lecture = false; $('b-lecture').textContent = '▶'; etat.t = 0; traceDessin(null);
+    message('Dessine d\'un trait le chemin du survol, sur l\'œuvre. Il finit là où la caméra plonge.'); }
+  else traceDessin(null);
+};
 glCanvas.addEventListener('pointerdown', e => {
+  if (etat.tracer) { const r = glCanvas.getBoundingClientRect(); traceMain = [{ fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height }]; glCanvas.setPointerCapture(e.pointerId); return; }
   if (etat.choixLiquide) {
     const p = versMonde(e); if (!p) return;
     const N = etat.N, u = Math.min(N - 1, Math.max(0, Math.floor(p.x / etat.asp * N))), v = Math.min(N - 1, Math.max(0, Math.floor((1 - p.y) * N))), i = (v * N + u) * 4;
@@ -914,6 +988,7 @@ glCanvas.addEventListener('pointerdown', e => {
   glCanvas.setPointerCapture(e.pointerId); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
 glCanvas.addEventListener('pointermove', e => {
+  if (etat.tracer && traceMain) { const r = glCanvas.getBoundingClientRect(); traceMain.push({ fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height }); traceDessin(traceMain); return; }
   if (!doigts.has(e.pointerId) || !etat.libre) return;
   const avant = doigts.get(e.pointerId), dx = e.clientX - avant.x, dy = e.clientY - avant.y, c = etat.cam, r = glCanvas.getBoundingClientRect();
   if (doigts.size >= 2 || e.shiftKey) {
@@ -931,7 +1006,18 @@ glCanvas.addEventListener('pointermove', e => {
   }
   doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
-['pointerup', 'pointercancel'].forEach(n => glCanvas.addEventListener(n, e => doigts.delete(e.pointerId)));
+['pointerup', 'pointercancel'].forEach(n => glCanvas.addEventListener(n, e => {
+  doigts.delete(e.pointerId);
+  if (etat.tracer && traceMain) {
+    const pts = traceMain; traceMain = null;
+    if (pts.length > 4) {
+      etat.trace = pts.map(q => cadreVersMonde(q.fx, q.fy)); voyageAuto();
+      etat.tracer = false; $('b-tracer').classList.remove('on'); setTimeout(() => traceDessin(null), 1200);
+      etat.lecture = true; $('b-lecture').textContent = '⏸'; etat.t0 = performance.now() / 1000; etat.t = 0;
+      message('La caméra suivra ton trait, et plongera là où il finit.');
+    }
+  }
+}));
 glCanvas.addEventListener('wheel', e => { e.preventDefault(); if (!etat.libre) $('b-libre').onclick(); etat.cam.alt = Math.min(2, Math.max(0.0015, etat.cam.alt * Math.exp(e.deltaY * 0.0015))); }, { passive: false });
 window.addEventListener('keydown', e => {
   if (!etat.libre || e.target.tagName === 'INPUT') return;
