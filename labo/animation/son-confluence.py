@@ -3,9 +3,9 @@
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
-SR = 48000; D = 60.0; N = int(SR * D); t = np.arange(N) / SR
+SR = 48000; D = 80.0; N = int(SR * D); t = np.arange(N) / SR
 rng = np.random.default_rng(41)
-TJ, TS, TR, TH = 30.0, 34.5, 52.2, 57.6   # jonction, début du survol, remontée, retour à l'œuvre
+TJ, TS, TR, TH = 30.0, 34.5, 67.0, 78.0   # jonction, début du survol, remontée, retour à l'œuvre
 def ss(a, b, x): y = np.clip((x - a) / (b - a), 0, 1); return y * y * (3 - 2 * y)
 def bp(x, lo, hi, o=2): return signal.sosfilt(signal.butter(o, [lo, hi], 'band', fs=SR, output='sos'), x)
 def lp(x, f, o=2): return signal.sosfilt(signal.butter(o, f, 'low', fs=SR, output='sos'), x)
@@ -77,7 +77,7 @@ bus['air'] += air * survol[:, None]
 
 # 5. Le champ de bulles : une effervescence fine, des micro-bulles qui crèvent, plus dense quand on le survole
 bleu = 0.25 + 0.75 * survol * (0.5 + 0.5 * np.clip(np.sin(2 * np.pi * (t - TS) / 5.5), 0, None))
-for k in range(int(D * 140)):
+for k in range(int(D * 170)):
     tk = rng.uniform(0, D); a = bleu[int(tk * SR)]
     if rng.uniform() > a: continue
     f0 = rng.uniform(1800, 5200); tau = rng.uniform(0.002, 0.006); n = int(SR * tau * 6); tt = np.arange(n) / SR
@@ -96,7 +96,7 @@ bus['souffle'] += pan(insp, 0) + np.stack([exp_, np.roll(exp_, 600)], 1)
 lr = int(2.6 * SR); ti = np.arange(lr) / SR
 ir = np.stack([rng.standard_normal(lr), rng.standard_normal(lr)], 1) * np.exp(-ti / 0.6)[:, None]
 ir = np.stack([lp(ir[:, 0], 7000), lp(ir[:, 1], 7000)], 1); ir[:int(0.015 * SR)] *= 0; ir /= np.sqrt((ir ** 2).sum(0))
-FEN = {'seve': (2, 28), 'bulles': (2, 28), 'voix': (20, 28), 'air': (38, 50), 'eclats': (38, 50), 'souffle': (53, 57)}
+FEN = {'seve': (2, 28), 'bulles': (2, 28), 'voix': (20, 28), 'air': (38, 50), 'eclats': (38, 50), 'souffle': (68, 76)}
 NIV = {'seve': -27, 'bulles': -25, 'voix': -19, 'air': -29, 'eclats': -31, 'souffle': -21}
 ENVOI = {'seve': 0.15, 'bulles': 0.45, 'voix': 0.6, 'air': 0.3, 'eclats': 0.6, 'souffle': 0.4}
 sec = np.zeros((N, 2)); env = np.zeros((N, 2))

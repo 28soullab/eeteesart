@@ -662,7 +662,7 @@ function voyageAuto() {
   const k = [];
   const pt = (f, p, alt, pitch, extra = {}) => k.push({ t: f * D, x: p.x, y: p.y, alt, pitch, ...extra });
   // « la matière vit, puis la plongée » : la première moitié en vue fixe, puis le même voyage qu'en plongée
-  const f0 = st === 'vie' ? 0.5 : 0, j0 = st === 'vie' ? 1 : 0;
+  const f0 = st === 'vie' ? Math.min(0.5, 30 / D) : 0, j0 = st === 'vie' ? 1 : 0;
   if (st === 'vie') { etat.jonction = f0 * D; pt(0, centre, vueEnsemble, -90, { arret: 1 }); }
   const ptv = pt; const ptd = (f, p, alt, pitch, extra = {}) => ptv(f0 + f * (1 - f0), p, alt, pitch, f === 0 && st === 'vie' ? { ...extra, arret: 1 } : extra);
   if (etat.trace && etat.trace.length > 3 && st !== 'fixe' && st !== 'survol') { voyageTrace(k, D, f0, j0, centre, vueEnsemble); return; }
